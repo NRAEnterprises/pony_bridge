@@ -1,0 +1,34 @@
+[build-system]
+requires = ["setuptools>=68"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "pony-bridge"
+version = "0.1.0"
+description = "Generate Pony FFI bindings for libraries that expose a C ABI."
+readme = "README.md"
+requires-python = ">=3.10"
+license = {text = "MIT"}
+authors = [{name = "REPLACE_NAME", email = "REPLACE_EMAIL"}]
+keywords = ["pony", "ponylang", "ffi", "bindings", "libclang", "c-abi"]
+classifiers = [
+    "Development Status :: 3 - Alpha",
+    "Intended Audience :: Developers",
+    "Programming Language :: Python :: 3",
+    "Programming Language :: Python :: 3 :: Only",
+    "Topic :: Software Development :: Code Generators",
+    "Topic :: Software Development :: Compilers",
+]
+dependencies = [
+    "libclang>=16",
+]
+
+[project.urls]
+Homepage = "https://github.com/NRAEnterprises/pony-bridge"
+Source = "https://github.com/NRAEnterprises/pony-bridge"
+
+[project.scripts]
+pony-bridge = "pony_bridge.cli:main"
+
+[tool.setuptools.packages.find]
+include = ["pony_bridge*"]
