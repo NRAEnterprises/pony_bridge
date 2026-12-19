@@ -4,6 +4,8 @@
 
 The largest measured costs are outside path discovery. TypeScript project compilation averages about 1.98 seconds, and every Pony compilation averages about 3.6 to 3.8 seconds. The resolver itself is below 50 ms for Python and JavaScript and below 10 ms for SQLite.
 
+The follow-up profiling session is documented in [PROFILING_RESULTS.md](PROFILING_RESULTS.md).
+
 The current data points to process startup, repeated toolchain work, and Pony compiler initialization as the first optimization targets. It does not measure runtime throughput of the generated bindings.
 
 ## Evidence from the baseline
