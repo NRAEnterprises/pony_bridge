@@ -14,6 +14,8 @@ The generated package follows the repository’s normal pipeline:
 
 The Node-API boundary is useful for native Node addons and host/runtime integration. Ordinary JavaScript or TypeScript application logic needs a future process or protocol bridge.
 
+Runnable Pony consumer examples are in [JAVASCRIPT_TYPESCRIPT_CLIENT_EXAMPLES.md](JAVASCRIPT_TYPESCRIPT_CLIENT_EXAMPLES.md).
+
 ## Frontend registry
 
 Both frontends are registered under these names:

@@ -6,6 +6,8 @@ The next language-and-ecosystem module should be an OpenSSL/TLS discovery fronte
 
 This module should bind selected OpenSSL APIs rather than emit the entire OpenSSL header graph. A narrow surface is easier to compile across distributions, easier to audit, and less likely to expose incompatible ownership rules.
 
+The staged implementation plan for the first milestone is in [OPENSSL_NEXT_MILESTONE.md](OPENSSL_NEXT_MILESTONE.md).
+
 ## Boundary pattern
 
 OpenSSL uses the discovery pattern:

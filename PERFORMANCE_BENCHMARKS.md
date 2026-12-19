@@ -17,6 +17,8 @@ Measurements were collected on the repository’s Linux arm64 sandbox on 2026-12
 
 The values are host-specific. They are intended as a baseline for later same-host regression checks.
 
+Interpretation and optimization priorities are documented in [PERFORMANCE_ANALYSIS.md](PERFORMANCE_ANALYSIS.md).
+
 ## Method
 
 Resolver and production frontend timings use Python `time.perf_counter()` around the complete resolver call. Pony timings include a fresh `ponyc -o <new-output> <project>` process for each iteration. Each timing is wall-clock time and includes process startup.
