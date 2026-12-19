@@ -39,4 +39,4 @@ pony-bridge = "pony_bridge.cli:main"
 include = ["pony_bridge*"]
 
 [tool.setuptools.package-data]
-pony_bridge = ["*.h", "*.pony"]
+pony_bridge = ["*.c", "*.h", "*.pony"]

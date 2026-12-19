@@ -67,8 +67,15 @@ pony-bridge add openssl --frontend openssl --spec /opt/openssl-3
 The generated manifest records both `libssl` and `libcrypto`. The resolver does
 not download or build OpenSSL, and it rejects unsupported versions, missing
 headers, mixed installations, and static-only libraries. The TLS safety wrapper
-and runtime handshake are deliberately deferred until ownership and certificate
-verification behavior have separate tests.
+and runtime handshake are documented in
+[OPENSSL_TLS_USAGE.md](OPENSSL_TLS_USAGE.md). Copy the reviewed
+`openssl_types.pony` and `openssl_tls.pony` support files beside the generated
+`openssl.pony` before compiling the consuming Pony package.
+
+The wrapper enables peer and hostname verification by default, tracks
+`SSL_CTX`/`SSL` ownership, and exposes typed handshake retry states. It does not
+create sockets or own file descriptors; blocking operations must run in an
+isolated worker.
 
 Options:
 
