@@ -1,0 +1,40 @@
+"""Static review guards for the reviewed OpenSSL Pony wrapper."""
+
+from pathlib import Path
+
+
+ROOT = Path(__file__).parents[1]
+WRAPPER = (ROOT / "pony_bridge" / "openssl_tls.pony").read_text()
+TYPES = (ROOT / "pony_bridge" / "openssl_types.pony").read_text()
+FACADE = (ROOT / "pony_bridge" / "openssl_facade.h").read_text()
+
+
+def test_context_and_connection_have_explicit_release_paths():
+    assert "fun ref close()" in WRAPPER
+    assert "sSL_free(_ssl)" in WRAPPER
+    assert "sSL_CTX_free(ptr)" in WRAPPER
+    assert "_context._release()" in WRAPPER
+    assert "_ssl = Pointer[SslSt]" in WRAPPER
+
+
+def test_verification_is_enabled_and_hostname_is_configured():
+    assert "OpenSSLVerify.peer()" in WRAPPER
+    assert "sSL_CTX_set_verify" in WRAPPER
+    assert "sSL_set1_host" in WRAPPER
+    assert "certificate_verified" in WRAPPER
+    assert "sSL_get_verify_result" in WRAPPER
+
+
+def test_handshake_exposes_retry_states_and_captures_errors():
+    assert "TlsWantRead" in WRAPPER
+    assert "TlsWantWrite" in WRAPPER
+    assert "sSL_get_error" in WRAPPER
+    assert "eRR_get_error" in WRAPPER
+    assert "eRR_error_string_n" in WRAPPER
+
+
+def test_scope_excludes_callbacks_and_custom_bios():
+    assert "custom_bio" not in WRAPPER
+    assert "SSL_CTX_set_verify" in FACADE
+    assert "void *callback" in FACADE
+    assert "TlsError" in TYPES

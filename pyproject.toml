@@ -8,7 +8,7 @@ version = "0.1.0"
 description = "Generate Pony FFI bindings for libraries that expose a C ABI."
 readme = "README.md"
 requires-python = ">=3.10"
-license = "MIT"
+license = {text = "MIT"}
 authors = [{name = "Nicholas Abbey"}]
 keywords = ["pony", "ponylang", "ffi", "bindings", "libclang", "c-abi"]
 classifiers = [
@@ -37,3 +37,6 @@ pony-bridge = "pony_bridge.cli:main"
 
 [tool.setuptools.packages.find]
 include = ["pony_bridge*"]
+
+[tool.setuptools.package-data]
+pony_bridge = ["*.h", "*.pony"]

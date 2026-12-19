@@ -22,6 +22,33 @@ against the installed OpenSSL 3.0.13 development files. The next milestone is
 the reviewed ownership and verification wrapper; this foundation does not yet
 claim to provide a secure TLS client.
 
+## Reviewed wrapper status
+
+The reviewed wrapper is now implemented as `openssl_types.pony` and
+`openssl_tls.pony`, copied into the generated OpenSSL package beside
+`openssl.pony`. It provides:
+
+- deferred context release while live connections retain the context;
+- explicit, idempotent connection and context close operations;
+- no file-descriptor ownership transfer;
+- peer verification enabled by default and hostname configuration before
+  handshake;
+- typed `TlsReady`, `TlsWantRead`, `TlsWantWrite`, and error outcomes;
+- immediate OpenSSL error-queue conversion after failed operations;
+- bounded read/write sizes and certificate-result inspection.
+
+The runtime smoke test completed a local CA-signed `localhost` handshake with
+OpenSSL 3.0.13, loaded the test CA, passed hostname and peer verification, and
+closed the connection and context. The facade uses OpenSSL 3.x's owned
+`SSL_get1_peer_certificate` API rather than the unavailable legacy symbol.
+
+Callbacks, custom BIOs, asynchronous actor scheduling, certificate-chain
+object graphs, and private-key APIs remain outside this milestone. Blocking
+operations must run in an isolated worker rather than on an actor path that
+could stall unrelated work. The wrapper has static invariant tests, compiles
+with the generated OpenSSL 3.0.13 bridge under ponyc 0.78.2, and passes a
+runtime verified-handshake and close smoke test.
+
 ## Step 1: settle the multi-library target contract
 
 OpenSSL requires both `libssl` and `libcrypto`, while the current `ResolvedTarget` carries one `link_name`. Extend the target and manifest models in a backward-compatible way.
