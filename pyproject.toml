@@ -8,8 +8,8 @@ version = "0.1.0"
 description = "Generate Pony FFI bindings for libraries that expose a C ABI."
 readme = "README.md"
 requires-python = ">=3.10"
-license = {text = "MIT"}
-authors = [{name = "REPLACE_NAME", email = "REPLACE_EMAIL"}]
+license = "MIT"
+authors = [{name = "Nicholas Abbey"}]
 keywords = ["pony", "ponylang", "ffi", "bindings", "libclang", "c-abi"]
 classifiers = [
     "Development Status :: 3 - Alpha",
@@ -21,6 +21,11 @@ classifiers = [
 ]
 dependencies = [
     "libclang>=16",
+]
+
+[project.optional-dependencies]
+test = [
+    "pytest>=8",
 ]
 
 [project.urls]

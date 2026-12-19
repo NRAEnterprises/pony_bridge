@@ -155,7 +155,7 @@ def _map_type(t: ci.Type) -> str:
 
 
 def _is_mangled(name: str, cursor: ci.Cursor) -> bool:
-    mangled = cursor.mangling or ""
+    mangled = cursor.mangled_name or ""
     return mangled.startswith("_Z") or "::" in (cursor.get_usr() or "")
 
 
@@ -164,7 +164,10 @@ def _handle_function(cursor: ci.Cursor, result: ParsedHeader, seen: set[str]) ->
     if not name or name in seen:
         return
 
-    if cursor.linkage not in (ci.Linkage.EXTERNAL, ci.Linkage.UNIQUE_EXTERNAL):
+    if cursor.linkage not in (
+        ci.LinkageKind.EXTERNAL,
+        ci.LinkageKind.UNIQUE_EXTERNAL,
+    ):
         result.skipped.append((name, f"linkage {cursor.linkage.name} is not external"))
         return
 

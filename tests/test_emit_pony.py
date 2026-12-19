@@ -43,11 +43,11 @@ class TestEmitBasics:
 
     def test_void_return(self):
         header = make_header(functions=[
-            BoundFunction(name="init", return_type="None", params=[])
+            BoundFunction(name="shutdown", return_type="None", params=[])
         ])
         source = emit_pony(header, lib_name="test")
-        assert "use @init[None]()" in source
-        assert "fun init() =>" in source
+        assert "use @shutdown[None]()" in source
+        assert "fun shutdown() =>" in source
 
     def test_lib_path(self):
         header = make_header(functions=[
