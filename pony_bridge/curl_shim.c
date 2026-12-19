@@ -17,7 +17,7 @@ typedef struct pony_curl_buffer {
   int truncated;
 } PonyCurlBuffer;
 
-struct pony_curl_request {
+struct PonyCurlRequest {
   CURL *easy;
   char *url;
   char *method;
@@ -202,18 +202,28 @@ long pony_curl_http_status(const PonyCurlRequest *request) {
   return request == NULL ? 0 : request->http_status;
 }
 
-const unsigned char *pony_curl_response_data(const PonyCurlRequest *request) {
-  return request == NULL ? NULL : request->response.data;
-}
-
 unsigned long pony_curl_response_size(const PonyCurlRequest *request) {
   return request == NULL ? 0 : (unsigned long)request->response.size;
+}
+
+int pony_curl_copy_response(const PonyCurlRequest *request, unsigned char *destination,
+                            unsigned long capacity) {
+  if (request == NULL || request->response.size > (size_t)capacity) return 1;
+  if (request->response.size > 0 && destination == NULL) return 1;
+  if (request->response.size > 0)
+    memcpy(destination, request->response.data, request->response.size);
+  return 0;
 }
 
 int pony_curl_response_truncated(const PonyCurlRequest *request) {
   return request == NULL ? 0 : request->response.truncated;
 }
 
-const char *pony_curl_error(const PonyCurlRequest *request) {
-  return request == NULL ? "invalid request" : request->error;
+int pony_curl_copy_error(const PonyCurlRequest *request, unsigned char *destination,
+                         unsigned long capacity) {
+  const char *source = request == NULL ? "invalid request" : request->error;
+  size_t length = strlen(source);
+  if (capacity == 0 || length >= (size_t)capacity || destination == NULL) return 1;
+  memcpy(destination, source, length + 1);
+  return 0;
 }

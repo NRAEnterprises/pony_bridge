@@ -1,6 +1,7 @@
 """Review guards for the fixed-signature libcurl shim boundary."""
 
 import shutil
+import shlex
 import subprocess
 from pathlib import Path
 
@@ -20,6 +21,8 @@ def test_public_header_exposes_only_fixed_signature_operations():
     assert "CURLOPT_" not in header
     assert "PonyCurlRequest" in header
     assert "pony_curl_set_max_response_bytes" in header
+    assert "pony_curl_copy_response" in header
+    assert "pony_curl_copy_error" in header
     assert "pony_curl_set_insecure_tls" in header
 
 
@@ -34,6 +37,9 @@ def test_shim_enforces_bounded_output_and_safe_tls_defaults():
     assert "CURLOPT_SSL_VERIFYPEER,\n                       request->insecure_tls ? 0L : 1L" in source
     assert "timeout_ms > (unsigned long)LONG_MAX" in source
     assert "bytes_per_second > (unsigned long)LONG_MAX" in source
+    assert "pony_curl_copy_response" in source
+    assert "pony_curl_copy_error" in source
+    assert "length >= (size_t)capacity" in source
     assert "curl_easy_cleanup(request->easy)" in source
     assert "free(request->response.data)" in source
 
@@ -48,14 +54,26 @@ def test_shim_source_has_no_public_variadic_declaration():
 
 def test_c_shim_compiles_when_libcurl_sdk_is_installed():
     compiler = shutil.which("cc") or shutil.which("gcc") or shutil.which("clang")
-    curl_header = Path("/usr/include/curl/curl.h")
     if compiler is None:
         pytest.skip("no C compiler available for libcurl shim compilation")
-    if not curl_header.exists():
+
+    pkg_config = shutil.which("pkg-config")
+    cflags: list[str] = []
+    if pkg_config is not None:
+        probe = subprocess.run(
+            [pkg_config, "--cflags", "libcurl"],
+            text=True,
+            capture_output=True,
+            check=False,
+        )
+        if probe.returncode == 0:
+            cflags = shlex.split(probe.stdout)
+
+    if not cflags and not Path("/usr/include/curl/curl.h").exists():
         pytest.skip("libcurl development headers are unavailable (install libcurl dev SDK)")
 
     result = subprocess.run(
-        [compiler, "-std=c11", "-Wall", "-Wextra", "-Werror", "-fsyntax-only", str(SOURCE)],
+        [compiler, "-std=c11", "-Wall", "-Wextra", "-Werror", "-fsyntax-only", *cflags, str(SOURCE)],
         cwd=ROOT,
         text=True,
         capture_output=True,

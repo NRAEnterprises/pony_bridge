@@ -12,7 +12,7 @@
 extern "C" {
 #endif
 
-typedef struct pony_curl_request PonyCurlRequest;
+typedef struct PonyCurlRequest PonyCurlRequest;
 
 /* Call once during process startup. There is intentionally no global cleanup
  * function: libcurl documents global cleanup as process-wide and unsafe to
@@ -37,10 +37,12 @@ int pony_curl_set_insecure_tls(PonyCurlRequest *request, int enabled);
 
 int pony_curl_perform(PonyCurlRequest *request);
 long pony_curl_http_status(const PonyCurlRequest *request);
-const unsigned char *pony_curl_response_data(const PonyCurlRequest *request);
 unsigned long pony_curl_response_size(const PonyCurlRequest *request);
+int pony_curl_copy_response(const PonyCurlRequest *request, unsigned char *destination,
+                            unsigned long capacity);
 int pony_curl_response_truncated(const PonyCurlRequest *request);
-const char *pony_curl_error(const PonyCurlRequest *request);
+int pony_curl_copy_error(const PonyCurlRequest *request, unsigned char *destination,
+                         unsigned long capacity);
 
 #ifdef __cplusplus
 }
