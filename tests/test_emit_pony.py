@@ -70,22 +70,22 @@ class TestEmitConstants:
             BoundConstant(name="VERSION", value="3", pony_type="I32")
         ])
         source = emit_pony(header, lib_name="test")
-        assert "fun VERSION(): I32 => 3" in source
+        assert "fun version(): I32 => 3" in source
 
     def test_string_constant(self):
         header = make_header(constants=[
             BoundConstant(name="NAME", value='"hello"', pony_type="String")
         ])
         source = emit_pony(header, lib_name="test")
-        assert 'fun NAME(): String val => "hello"' in source
+        assert 'fun name(): String val => "hello"' in source
 
     def test_enum_values_become_constants(self):
         header = make_header(enums=[
             BoundEnumType(name="color", values=[("RED", 0), ("BLUE", 1)])
         ])
         source = emit_pony(header, lib_name="test")
-        assert "fun RED(): I32 => 0" in source
-        assert "fun BLUE(): I32 => 1" in source
+        assert "fun red(): I32 => 0" in source
+        assert "fun blue(): I32 => 1" in source
 
 
 class TestEmitStructs:
@@ -93,6 +93,14 @@ class TestEmitStructs:
         header = make_header(structs=[BoundStruct(name="context", opaque=True)])
         source = emit_pony(header, lib_name="test")
         assert "struct context" in source
+
+    def test_duplicate_structs_are_emitted_once(self):
+        header = make_header(structs=[
+            BoundStruct(name="Fts5Tokenizer", opaque=True),
+            BoundStruct(name="Fts5Tokenizer", opaque=True),
+        ])
+        source = emit_pony(header, lib_name="test")
+        assert source.count("struct Fts5Tokenizer") == 1
 
 
 class TestEmitSkips:
@@ -112,3 +120,12 @@ class TestEmitSkips:
         source = emit_pony(header, lib_name="test")
         assert "arg0: I32" in source
         assert "arg1: I32" in source
+
+    def test_uppercase_param_names_are_lowercased(self):
+        header = make_header(functions=[
+            BoundFunction(name="read", return_type="I32",
+                          params=[("N", "I32"), ("P", "Pointer[None] tag")])
+        ])
+        source = emit_pony(header, lib_name="test")
+        assert "use @read[I32](n: I32, p: Pointer[None] tag)" in source
+        assert "fun read(n: I32, p: Pointer[None] tag): I32" in source

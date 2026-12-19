@@ -39,7 +39,7 @@ import shutil
 from pathlib import Path
 from typing import Optional
 
-from pony_bridge.frontends import FrontendError, ResolvedTarget
+from pony_bridge.frontends import FrontendError, ResolvedTarget, host_c_include_args
 
 __all__ = ["resolve"]
 
@@ -252,7 +252,7 @@ def resolve(spec: str = "", **opts) -> ResolvedTarget:
                 header_path=header_path,
                 link_name=link_name,
                 search_paths=[lib_path.parent],
-                clang_args=["-x", "c", f"-I{header_path.parent}"],
+                clang_args=["-x", "c", f"-I{header_path.parent}", *host_c_include_args()],
                 notes=[
                     f"CUDA header: {header_path}",
                     f"library: {lib_path}",
@@ -308,7 +308,7 @@ def resolve(spec: str = "", **opts) -> ResolvedTarget:
 
     cuda_version = _detect_cuda_version(roots[0] if roots else None)
 
-    clang_args = ["-x", "c", f"-I{header_path.parent}"]
+    clang_args = ["-x", "c", f"-I{header_path.parent}", *host_c_include_args()]
     # If header_path's parent differs from the primary include dir, add both
     primary_include = (roots[0] / "include") if roots else None
     if primary_include and primary_include.is_dir() and primary_include != header_path.parent:

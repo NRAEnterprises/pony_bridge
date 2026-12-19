@@ -107,6 +107,17 @@ _CHAR_KINDS = (
 )
 
 
+def _pony_struct_name(name: str) -> str:
+    """Map a C record tag to the valid Pony name used by opaque pointers."""
+    parts = [part for part in name.replace("-", "_").split("_") if part]
+    normalized = "".join(part[0].upper() + part[1:] for part in parts)
+    if not normalized:
+        normalized = "Anon"
+    if not normalized[0].isalpha():
+        normalized = "Anon" + normalized
+    return normalized
+
+
 def _same_file(loc_file: Optional[ci.File], header_path: Path) -> bool:
     if loc_file is None:
         return False
@@ -135,7 +146,7 @@ def _map_type(t: ci.Type) -> str:
         if pkind == ci.TypeKind.RECORD:
             name = pointee.get_declaration().spelling
             if name:
-                return f"Pointer[{name}] tag"
+                return f"Pointer[{_pony_struct_name(name)}] tag"
             raise ParseError(f"anonymous struct pointer: {canonical.spelling}")
         raise ParseError(f"unsupported pointer target: {pointee.spelling}")
 
@@ -204,7 +215,7 @@ def _handle_struct(cursor: ci.Cursor, result: ParsedHeader, seen: set[str]) -> N
     if not name or name in seen:
         return
     # Forward declarations and full definitions both register the type name once.
-    result.structs.append(BoundStruct(name=name, opaque=True))
+    result.structs.append(BoundStruct(name=_pony_struct_name(name), opaque=True))
     seen.add(name)
 
 

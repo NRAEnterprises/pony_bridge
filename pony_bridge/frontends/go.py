@@ -42,7 +42,7 @@ import subprocess
 from pathlib import Path
 from typing import Optional
 
-from pony_bridge.frontends import FrontendError, ResolvedTarget
+from pony_bridge.frontends import FrontendError, ResolvedTarget, host_c_include_args
 
 __all__ = ["resolve"]
 
@@ -191,6 +191,6 @@ def resolve(
         header_path=final_header,
         link_name=library_base,
         search_paths=[output_lib.parent],
-        clang_args=["-x", "c"],
+        clang_args=["-x", "c", *host_c_include_args()],
         notes=notes,
     )

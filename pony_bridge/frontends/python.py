@@ -31,7 +31,7 @@ import shutil
 import subprocess
 from pathlib import Path
 
-from pony_bridge.frontends import FrontendError, ResolvedTarget
+from pony_bridge.frontends import FrontendError, ResolvedTarget, host_c_include_args
 
 __all__ = ["resolve"]
 
@@ -221,7 +221,7 @@ def resolve(spec: str = "", **opts) -> ResolvedTarget:
             "v1. Install the Python dev package to get a shared libpython."
         )
 
-    clang_args = ["-x", "c", f"-I{include_path}"]
+    clang_args = ["-x", "c", f"-I{include_path}", *host_c_include_args()]
     platinc_str = info.get("platinclude")
     if platinc_str:
         platinc_path = Path(platinc_str)

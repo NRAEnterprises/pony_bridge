@@ -29,7 +29,7 @@ import subprocess
 from pathlib import Path
 from typing import Optional
 
-from pony_bridge.frontends import FrontendError, ResolvedTarget
+from pony_bridge.frontends import FrontendError, ResolvedTarget, host_c_include_args
 
 __all__ = ["resolve"]
 
@@ -222,7 +222,7 @@ def resolve(spec: str = "", **opts) -> ResolvedTarget:
     # Derive the actual link name from the discovered library filename
     discovered_link_name = lib_path.name[3:].split(".")[0]
 
-    clang_args = ["-x", "c", f"-I{header_path.parent}"]
+    clang_args = ["-x", "c", f"-I{header_path.parent}", *host_c_include_args()]
     # MySQL/MariaDB on Debian: header is in /usr/include/mysql/ but that dir
     # also contains other headers mysql.h #includes; the parent include dir
     # should already be on the search path from header_path.parent. For

@@ -14,6 +14,7 @@ import sys
 from pathlib import Path
 
 from pony_bridge.emit_pony import _capitalize_lib, emit_pony
+from pony_bridge.frontends import FrontendError, get_frontend
 from pony_bridge.header_parse import ParseError, parse_header
 from pony_bridge.manifest import (
     BridgeManifest,
@@ -46,8 +47,30 @@ def _cmd_add(args: argparse.Namespace) -> int:
         print(f"ERROR: invalid lib name: {lib_name!r}", file=sys.stderr)
         return 1
 
-    header_path = Path(args.header).expanduser().resolve()
-    lib_path = Path(args.lib_path).expanduser().resolve() if args.lib_path else None
+    if args.frontend and args.header:
+        print("ERROR: --header cannot be combined with --frontend", file=sys.stderr)
+        return 1
+
+    target = None
+    if args.frontend:
+        try:
+            frontend_spec = args.frontend_spec or args.frontend_spec_option or ""
+            target = get_frontend(args.frontend)(frontend_spec)
+        except FrontendError as exc:
+            print(f"ERROR: {exc}", file=sys.stderr)
+            return 1
+        header_path = target.header_path
+        link_name = target.link_name
+        lib_path = target.search_paths[0] if target.search_paths else None
+        clang_args = target.clang_args
+    else:
+        if not args.header:
+            print("ERROR: --header is required unless --frontend is used", file=sys.stderr)
+            return 1
+        header_path = Path(args.header).expanduser().resolve()
+        link_name = lib_name
+        lib_path = Path(args.lib_path).expanduser().resolve() if args.lib_path else None
+        clang_args = args.clang_arg or None
     project_root = (
         Path(args.project_root).expanduser().resolve()
         if args.project_root
@@ -61,7 +84,7 @@ def _cmd_add(args: argparse.Namespace) -> int:
         return 1
 
     try:
-        parsed = parse_header(header_path, clang_args=args.clang_arg or None)
+        parsed = parse_header(header_path, clang_args=clang_args)
     except ParseError as exc:
         print(f"ERROR: {exc}", file=sys.stderr)
         return 1
@@ -81,11 +104,15 @@ def _cmd_add(args: argparse.Namespace) -> int:
         return 1
 
     primitive = args.primitive or _sanitize_primitive(_capitalize_lib(lib_name))
-    lib_search_paths = [str(lib_path)] if lib_path else []
+    lib_search_paths = (
+        [str(path) for path in target.search_paths]
+        if target
+        else ([str(lib_path)] if lib_path else [])
+    )
 
     pony_source = emit_pony(
         parsed,
-        lib_name=lib_name,
+        lib_name=link_name,
         lib_path=str(lib_path) if lib_path else None,
         primitive_name=primitive,
     )
@@ -97,14 +124,15 @@ def _cmd_add(args: argparse.Namespace) -> int:
     manifest = BridgeManifest(
         name=lib_name,
         pony_primitive=primitive,
-        library=LibraryRef(link_name=lib_name, search_paths=lib_search_paths),
+        library=LibraryRef(link_name=link_name, search_paths=lib_search_paths),
         header=HeaderRef(
             name=header_path.name,
             source_path=str(header_path),
-            clang_args=list(args.clang_arg) if args.clang_arg else ["-x", "c"],
+            clang_args=list(clang_args) if clang_args else ["-x", "c"],
         ),
         generated_files=[pony_file.name],
         pony_bridge_version=PONY_BRIDGE_VERSION,
+        platform_notes=list(target.notes) if target else [],
     )
     write_manifest(bridge_dir / "bridge.json", manifest)
 
@@ -185,12 +213,29 @@ def _build_parser() -> argparse.ArgumentParser:
 
     sub = parser.add_subparsers(dest="command", required=True)
 
-    add_p = sub.add_parser("add", help="generate bindings for a header + library")
+    add_p = sub.add_parser("add", help="generate bindings for a header or frontend")
     add_p.add_argument(
         "lib_name",
-        help="link name WITHOUT 'lib' prefix (e.g. 'z' for libz.so)",
+        help="bridge directory/name (or link name for direct header mode)",
     )
-    add_p.add_argument("--header", required=True, help="path to the C header (.h)")
+    add_p.add_argument(
+        "frontend_spec",
+        nargs="?",
+        help="frontend-specific spec, such as a crate, Go package, or SQL dialect",
+    )
+    add_p.add_argument(
+        "--spec",
+        dest="frontend_spec_option",
+        default=None,
+        help="frontend-specific spec; equivalent to the optional positional spec",
+    )
+    add_p.add_argument("--header", default=None, help="path to the C header (.h)")
+    add_p.add_argument(
+        "--frontend",
+        choices=("cuda", "go", "javascript", "python", "rust", "sql", "typescript"),
+        default=None,
+        help="resolve the target using an installed ecosystem frontend",
+    )
     add_p.add_argument(
         "--lib-path",
         default=None,

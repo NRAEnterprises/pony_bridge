@@ -8,7 +8,7 @@ Three kinds:
 
 - Discovery      — locate an installed header + library (CPython, CUDA, SQL)
 - Production     — run an external tool that emits a header (cbindgen for
-                   Rust, go build -buildmode=c-shared)
+                   Rust, go build -buildmode=c-shared, or tsc plus Node-API)
 - Shim generation — build a C ABI layer over a library that doesn't expose
                    one (C++ shim generator; not in v1)
 
@@ -19,12 +19,15 @@ Every frontend exposes:
 and raises FrontendError on failure.
 
 Frontends are loaded lazily so missing optional dependencies (cbindgen,
-cargo, go, nvcc, sqlite3 headers) don't break importing the package.
+cargo, go, tsc, nvcc, Node headers, or SQL headers) don't break importing the package.
 """
 
 from __future__ import annotations
 
 import importlib
+import platform
+import shutil
+import subprocess
 from dataclasses import dataclass, field
 from pathlib import Path
 
@@ -33,6 +36,7 @@ __all__ = [
     "ResolvedTarget",
     "get_frontend",
     "list_frontends",
+    "host_c_include_args",
 ]
 
 
@@ -60,6 +64,48 @@ class ResolvedTarget:
     notes: list[str] = field(default_factory=list)
 
 
+def host_c_include_args() -> list[str]:
+    """Return host compiler system include directories for bundled libclang."""
+    compiler = shutil.which("cc") or shutil.which("clang")
+    directories: list[Path] = []
+    if compiler:
+        try:
+            proc = subprocess.run(
+                [compiler, "-E", "-v", "-"], input="", capture_output=True,
+                text=True, timeout=10, check=False,
+            )
+            in_search = False
+            for line in proc.stderr.splitlines():
+                if line.strip() == "#include <...> search starts here:":
+                    in_search = True
+                    continue
+                if in_search and line.strip() == "End of search list.":
+                    break
+                if in_search and line.strip():
+                    candidate = Path(line.strip())
+                    if candidate.is_dir():
+                        directories.append(candidate)
+        except (OSError, subprocess.SubprocessError):
+            pass
+    machine = platform.machine().lower()
+    multiarch = {"aarch64": "aarch64-linux-gnu", "arm64": "aarch64-linux-gnu",
+                 "x86_64": "x86_64-linux-gnu", "amd64": "x86_64-linux-gnu"}.get(machine)
+    if multiarch:
+        directories.append(Path("/usr/include") / multiarch)
+    directories.extend([Path("/usr/local/include"), Path("/usr/include")])
+    result: list[str] = []
+    seen: set[Path] = set()
+    for directory in directories:
+        try:
+            resolved = directory.resolve()
+        except OSError:
+            continue
+        if resolved.is_dir() and resolved not in seen:
+            seen.add(resolved)
+            result.extend(["-isystem", str(resolved)])
+    return result
+
+
 # Names of frontends shipped in this package. Imported lazily so missing
 # external tools (cbindgen, cargo, go, nvcc) don't break startup.
 _KNOWN_FRONTENDS: frozenset[str] = frozenset({
@@ -69,6 +115,7 @@ _KNOWN_FRONTENDS: frozenset[str] = frozenset({
     "cuda",
     "sql",
     "javascript",
+    "typescript",
 })
 
 

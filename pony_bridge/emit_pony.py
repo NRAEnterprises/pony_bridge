@@ -42,17 +42,35 @@ PONY_KEYWORDS = frozenset({
 
 
 def _capitalize_lib(name: str) -> str:
-    """Turn 'z' or 'libz' into 'LibZ'. Fallback: 'Lib'."""
+    """Turn 'z' or 'go_bridge' into a valid Pony primitive name."""
     stripped = name[3:] if name.startswith("lib") else name
     if not stripped:
         return "Lib"
-    return "Lib" + stripped[0].upper() + stripped[1:]
+    parts = [part for part in stripped.replace("-", "_").split("_") if part]
+    return "Lib" + "".join(part[0].upper() + part[1:] for part in parts)
+
+
+def _pony_method_name(name: str) -> Optional[str]:
+    """Map a C identifier to a valid Pony method identifier."""
+    if not name or not name.isidentifier():
+        return None
+    if name.isupper():
+        method = name.lower()
+    else:
+        method = name[0].lower() + name[1:] if name[0].isupper() else name
+    if method in PONY_KEYWORDS:
+        return None
+    return method
 
 
 def _sanitize_param_name(name: str, index: int) -> str:
     """Ensure parameter names are valid Pony identifiers."""
     if not name or name in PONY_KEYWORDS or not name.isidentifier():
         return f"arg{index}"
+    if name.isupper():
+        return name.lower()
+    if name[0].isupper():
+        return name[0].lower() + name[1:]
     return name
 
 
@@ -73,7 +91,8 @@ def _emit_function(fn: BoundFunction) -> tuple[str, str, str]:
 
     If skip_reason is non-empty, ffi_decl and wrapper_method are ignored.
     """
-    if fn.name in PONY_KEYWORDS or not fn.name.isidentifier():
+    method_name = _pony_method_name(fn.name)
+    if method_name is None:
         return ("", "", f"C name '{fn.name}' is not a valid Pony identifier")
 
     ffi_params: list[str] = []
@@ -87,9 +106,9 @@ def _emit_function(fn: BoundFunction) -> tuple[str, str, str]:
     arg_names = ", ".join(p.split(":")[0].strip() for p in ffi_params)
 
     if fn.return_type == "None":
-        sig = f"  fun {fn.name}({param_sig}) =>"
+        sig = f"  fun {method_name}({param_sig}) =>"
     else:
-        sig = f"  fun {fn.name}({param_sig}): {fn.return_type} =>"
+        sig = f"  fun {method_name}({param_sig}): {fn.return_type} =>"
 
     wrapper = f"{sig}\n    @{fn.name}({arg_names})"
     return (ffi_decl, wrapper, "")
@@ -97,13 +116,14 @@ def _emit_function(fn: BoundFunction) -> tuple[str, str, str]:
 
 def _emit_constant(const: BoundConstant) -> tuple[str, str]:
     """Return (method, skip_reason)."""
-    if const.name in PONY_KEYWORDS or not const.name.isidentifier():
+    method_name = _pony_method_name(const.name)
+    if method_name is None:
         return ("", f"constant '{const.name}' is not a valid Pony identifier")
 
     if const.pony_type == "String":
         literal = _escape_pony_string(const.value)
-        return (f"  fun {const.name}(): String val => {literal}", "")
-    return (f"  fun {const.name}(): {const.pony_type} => {const.value}", "")
+        return (f"  fun {method_name}(): String val => {literal}", "")
+    return (f"  fun {method_name}(): {const.pony_type} => {const.value}", "")
 
 
 def emit_pony(
@@ -164,9 +184,15 @@ def emit_pony(
         lines.extend(ffi_decls)
         lines.append("")
 
-    if header.structs:
-        for s in header.structs:
-            lines.append(f"struct {s.name}")
+    valid_structs: list[str] = []
+    for s in header.structs:
+        if not s.name.isidentifier() or not s.name[0].isalpha() or "_" in s.name:
+            emitter_skips.append((s.name, "struct name is not valid in Pony v1"))
+        elif s.name not in valid_structs:
+            valid_structs.append(s.name)
+    if valid_structs:
+        for name in valid_structs:
+            lines.append(f"struct {name}")
         lines.append("")
 
     lines.append(f"primitive {primitive_name}")

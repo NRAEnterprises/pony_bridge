@@ -6,8 +6,10 @@ filesystem side effects outside tmp_path.
 """
 
 from pathlib import Path
+import json
 
 from pony_bridge.cli import main
+from pony_bridge.frontends import ResolvedTarget
 
 
 def write_header(tmp_path: Path, name: str = "test.h") -> Path:
@@ -56,6 +58,29 @@ class TestAdd:
                    "--header", str(tmp_path / "nonexistent.h"),
                    "--project-root", str(tmp_path)])
         assert rc == 1
+
+    def test_frontend_spec_routes_to_resolver(self, tmp_path, monkeypatch):
+        header = write_header(tmp_path)
+        seen = {}
+
+        def fake_frontend(spec="", **opts):
+            seen["spec"] = spec
+            return ResolvedTarget(
+                header_path=header,
+                link_name="fake",
+                notes=["fake frontend"],
+            )
+
+        monkeypatch.setattr("pony_bridge.cli.get_frontend", lambda name: fake_frontend)
+        rc = main(["add", "fake", "--frontend", "python", "--spec", "3.14",
+                   "--project-root", str(tmp_path)])
+        assert rc == 0
+        assert seen["spec"] == "3.14"
+        manifest = json.loads(
+            (tmp_path / "bridges" / "fake" / "bridge.json").read_text()
+        )
+        assert manifest["library"]["link_name"] == "fake"
+        assert manifest["platform_notes"] == ["fake frontend"]
 
 
 class TestList:
