@@ -83,14 +83,40 @@ def _configure_library(library):
     library.pony_curl_set_method.restype = ctypes.c_int
     library.pony_curl_set_timeout_ms.argtypes = [ctypes.c_void_p, ctypes.c_ulong]
     library.pony_curl_set_timeout_ms.restype = ctypes.c_int
+    library.pony_curl_set_connect_timeout_ms.argtypes = [ctypes.c_void_p, ctypes.c_ulong]
+    library.pony_curl_set_connect_timeout_ms.restype = ctypes.c_int
+    library.pony_curl_set_low_speed.argtypes = [
+        ctypes.c_void_p,
+        ctypes.c_ulong,
+        ctypes.c_ulong,
+    ]
+    library.pony_curl_set_low_speed.restype = ctypes.c_int
+    library.pony_curl_set_ca_file.argtypes = [ctypes.c_void_p, ctypes.c_char_p]
+    library.pony_curl_set_ca_file.restype = ctypes.c_int
     library.pony_curl_set_max_response_bytes.argtypes = [ctypes.c_void_p, ctypes.c_ulong]
     library.pony_curl_set_max_response_bytes.restype = ctypes.c_int
+    library.pony_curl_set_insecure_tls.argtypes = [ctypes.c_void_p, ctypes.c_int]
+    library.pony_curl_set_insecure_tls.restype = ctypes.c_int
     library.pony_curl_perform.argtypes = [ctypes.c_void_p]
     library.pony_curl_perform.restype = ctypes.c_int
+    library.pony_curl_http_status.argtypes = [ctypes.c_void_p]
+    library.pony_curl_http_status.restype = ctypes.c_long
     library.pony_curl_response_size.argtypes = [ctypes.c_void_p]
     library.pony_curl_response_size.restype = ctypes.c_ulong
+    library.pony_curl_copy_response.argtypes = [
+        ctypes.c_void_p,
+        ctypes.c_char_p,
+        ctypes.c_ulong,
+    ]
+    library.pony_curl_copy_response.restype = ctypes.c_int
     library.pony_curl_response_truncated.argtypes = [ctypes.c_void_p]
     library.pony_curl_response_truncated.restype = ctypes.c_int
+    library.pony_curl_copy_error.argtypes = [
+        ctypes.c_void_p,
+        ctypes.c_char_p,
+        ctypes.c_ulong,
+    ]
+    library.pony_curl_copy_error.restype = ctypes.c_int
 
 
 def _start_server():

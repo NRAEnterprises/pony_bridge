@@ -52,6 +52,18 @@ def test_shim_source_has_no_public_variadic_declaration():
     assert source.count("curl_easy_setopt(") >= 1
 
 
+def test_perform_invokes_error_redaction_after_the_transfer():
+    """libcurl does not always echo the request URL, so the end-to-end test
+    cannot prove the sanitizer ran. Guard the call site statically."""
+    source = SOURCE.read_text()
+    perform = source.index("int pony_curl_perform(")
+    body = source[perform : source.index("\n}\n", perform)]
+    assert "pony_curl_redact_error(request);" in body
+    assert body.index("curl_easy_perform(request->easy);") < body.index(
+        "pony_curl_redact_error(request);"
+    )
+
+
 def test_c_shim_compiles_when_libcurl_sdk_is_installed():
     compiler = shutil.which("cc") or shutil.which("gcc") or shutil.which("clang")
     if compiler is None:
