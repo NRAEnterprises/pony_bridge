@@ -48,6 +48,21 @@ The warm run is not materially faster than the cold run. The frontend invokes a 
 
 User CPU time is about twice wall time because the compiler uses parallel work in the Node process or its worker activity. The process still consumes nearly 200 MiB RSS for the tiny fixture.
 
+## TypeScript diagnostic split
+
+An additional run used `--extendedDiagnostics` and compared normal output, `--noEmit`, and an incremental configuration with `.tsbuildinfo`:
+
+| Mode | Wall time | TypeScript total | Check time | RSS | Types |
+|---|---:|---:|---:|---:|---:|
+| Normal | 2.19 s | 1.98 s | 1.42 s | 193 MiB | 27,946 |
+| `--noEmit` | 2.05 s | 1.85 s | 1.33 s | 194 MiB | 27,946 |
+| Incremental first build | 2.13 s | 1.91 s | 1.37 s | 197 MiB | 27,946 |
+| Incremental unchanged build | 0.68 s | 0.53 s | not reported | 126 MiB | 85 |
+
+The fixture contains only two TypeScript lines but loads 64 files and 56,131 lines of library declarations. Type checking, rather than JavaScript emission, is the main measured TypeScript cost. `--noEmit` saves only about 0.13 seconds because it still performs program construction, binding, and checking.
+
+The incremental result is the strongest optimization signal. The first build has normal cost, but the unchanged second build is about three times faster wall-clock and uses substantially less memory. TypeScript documents that `incremental` persists project state in `.tsbuildinfo`, and its project-reference build mode uses up-to-date checks to rebuild only affected projects ([incremental option](https://www.typescriptlang.org/tsconfig/incremental.html), [project references](https://www.typescriptlang.org/docs/handbook/project-references.html)).
+
 ## TypeScript V8 CPU profile
 
 The profile contained 2,228 samples across 7,453 nodes. The most frequently sampled categories were:
@@ -67,6 +82,8 @@ The profile contained 2,228 samples across 7,453 nodes. The most frequently samp
 | 20 | `checkSourceElementWorker` | Type-checking source elements. |
 
 The profile does not show a single pathological user function. It shows normal TypeScript compiler phases plus garbage collection. The main optimization opportunity is therefore avoiding unnecessary compiler invocations, not tuning the example source.
+
+The official [TypeScript performance guidance](https://github.com/microsoft/TypeScript/wiki/Performance) recommends `--extendedDiagnostics` for phase timing and supports project references for reducing repeated checking across project boundaries.
 
 ## Bottleneck ranking
 

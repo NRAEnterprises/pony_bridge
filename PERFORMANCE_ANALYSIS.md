@@ -8,6 +8,28 @@ The follow-up profiling session is documented in [PROFILING_RESULTS.md](PROFILIN
 
 The current data points to process startup, repeated toolchain work, and Pony compiler initialization as the first optimization targets. It does not measure runtime throughput of the generated bindings.
 
+## Profile-guided interpretation
+
+### Pony futex activity
+
+The syscall trace makes `futex` look dominant only within the traced syscall subset: futex calls account for about 98.94–99.00% of traced syscall time, with 1,101–1,273 calls. Their measured traced time is approximately 0.23–0.40 seconds, however, versus roughly 3.7 seconds of wall time and roughly 3.6 seconds of user CPU. Therefore futex activity is evidence of synchronization in the multithreaded compiler/runtime, not evidence that futex waiting is the dominant full-build cost. `strace` also perturbs timing, so these values should be treated as directional.
+
+The empty Pony project and generated bridge projects are within tens of milliseconds of one another. This makes generated bridge size, dependency discovery, and filesystem I/O unlikely explanations for the fixed compile cost. A futex-focused patch in this repository would be premature until a user-space sampling profile identifies the CPU-heavy Pony phases.
+
+Prioritized actions are:
+
+1. **Measure before changing synchronization:** compare the existing no-bridge baseline with representative bridges; collect a `perf` or equivalent sampling profile where available; repeat cold and warm package/output-state runs; and record any compiler-supported phase timings. Test CPU affinity or constrained parallelism only as controlled experiments, not as defaults.
+2. **Reduce invocations in this repository and CI:** do not recompile unchanged generated bridges; cache validated artifacts using a key containing the Pony compiler version, target architecture, generated-source hash, library paths, and relevant flags; and parallelize independent integration jobs rather than making one compiler invocation do unrelated work.
+3. **Escalate compiler changes upstream:** if sampling shows lock or scheduler contention, investigate work partitioning, global synchronization, and reuse of builtin/runtime artifacts in ponyc itself. The [Pony build guidance](https://www.ponylang.io/contribute/compiler/building-ponyc-from-source/) documents parallel compiler builds and instrumentation options, but those options concern building/debugging ponyc and are not proof that a target compilation should use fewer threads. LTO is likewise a compiler-build experiment, not a bridge-level fix.
+
+### TypeScript V8 findings and mitigations
+
+The V8 profile has 2,228 samples across 7,453 nodes. Garbage collection, compiler internals, scanning, binding, symbol lookup, and structural type comparisons are all represented; no single pathological user function dominates. A follow-up `--extendedDiagnostics` run measured 64 files, 56,131 library-declaration lines, 1.42 seconds of checking, and only 0.01 seconds of emit in the normal fixture. `--noEmit` saved just 0.13 seconds, so it does not address the main cost.
+
+The highest-value change is to preserve and reuse compiler state: enable an opt-in incremental mode with a controlled `tsBuildInfoFile`, and support project references with `tsc --build` for multi-project inputs. On this fixture, the first incremental build remained about 2.13 seconds, but an unchanged second build fell to 0.68 seconds wall time and 0.53 seconds of TypeScript-reported time. The [TypeScript performance guide](https://github.com/microsoft/TypeScript/wiki/Performance), [incremental option documentation](https://www.typescriptlang.org/tsconfig/incremental.html), and [project references documentation](https://www.typescriptlang.org/docs/handbook/project-references.html) support these approaches.
+
+Implement freshness caching only with a deterministic invalidation key covering `tsconfig.json`, all source and declaration inputs, compiler path and version, relevant compiler options, environment-sensitive resolution inputs, and the Node boundary configuration. An explicit validation-only/no-emit mode can be useful when callers do not need JavaScript artifacts, but it must be documented because it still type-checks and should not be confused with skipping compilation. `skipLibCheck` may be offered as an opt-in tradeoff after correctness review; it can reduce declaration checking but weakens diagnostics. Project references should be introduced at meaningful boundaries, not by splitting into many tiny projects whose shared declarations are repeatedly checked.
+
 ## Evidence from the baseline
 
 | Operation | Median |
