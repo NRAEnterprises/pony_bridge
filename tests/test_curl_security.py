@@ -1,0 +1,180 @@
+"""Security regression tests for curl error redaction and TLS verification."""
+
+from __future__ import annotations
+
+import ctypes
+import http.server
+import shutil
+import socketserver
+import ssl
+import subprocess
+import threading
+from pathlib import Path
+
+import pytest
+
+from test_curl_integration import _configure_library, curl_shim_library
+
+ROOT = Path(__file__).parents[1]
+
+
+class _TlsHandler(http.server.BaseHTTPRequestHandler):
+    def do_GET(self):  # noqa: N802 - BaseHTTPRequestHandler API
+        body = b"secure ok"
+        self.send_response(200)
+        self.send_header("Content-Length", str(len(body)))
+        self.end_headers()
+        self.wfile.write(body)
+
+    def log_message(self, _format, *args):
+        return
+
+
+@pytest.fixture(scope="module")
+def tls_certificate(tmp_path_factory):
+    openssl = shutil.which("openssl")
+    if openssl is None:
+        pytest.skip("openssl is required for local TLS verification tests")
+
+    directory = tmp_path_factory.mktemp("curl-tls")
+    key = directory / "server.key"
+    cert = directory / "server.crt"
+    command = [
+        openssl,
+        "req",
+        "-x509",
+        "-newkey",
+        "rsa:2048",
+        "-nodes",
+        "-keyout",
+        str(key),
+        "-out",
+        str(cert),
+        "-days",
+        "2",
+        "-subj",
+        "/CN=localhost",
+        "-addext",
+        "subjectAltName=DNS:localhost",
+    ]
+    result = subprocess.run(command, text=True, capture_output=True, check=False)
+    if result.returncode != 0:
+        pytest.fail(f"could not create local TLS certificate:\n{result.stderr}")
+    return cert, key
+
+
+def _start_tls_server(cert: Path, key: Path):
+    server = socketserver.ThreadingTCPServer(("127.0.0.1", 0), _TlsHandler)
+    server.daemon_threads = True
+    context = ssl.SSLContext(ssl.PROTOCOL_TLS_SERVER)
+    context.load_cert_chain(certfile=cert, keyfile=key)
+    server.socket = context.wrap_socket(server.socket, server_side=True)
+    thread = threading.Thread(target=server.serve_forever, daemon=True)
+    thread.start()
+    return server
+
+
+def _copy_error(library, request) -> str:
+    error = ctypes.create_string_buffer(512)
+    assert library.pony_curl_copy_error(request, error, len(error)) == 0
+    return error.value.decode("utf-8", errors="replace")
+
+
+def _new_tls_request(library, port: int):
+    request = library.pony_curl_new()
+    assert request
+    assert library.pony_curl_set_url(request, f"https://localhost:{port}/".encode()) == 0
+    assert library.pony_curl_set_method(request, b"GET") == 0
+    return request
+
+
+def test_curl_error_redacts_credentials_and_query_tokens(curl_shim_library):
+    library = curl_shim_library
+    _configure_library(library)
+    assert library.pony_curl_global_init() == 0
+    request = library.pony_curl_new()
+    assert request
+    secret_url = b"http://alice:password@127.0.0.1:1/private?access_token=top-secret"
+    try:
+        assert library.pony_curl_set_url(request, secret_url) == 0
+        assert library.pony_curl_set_method(request, b"GET") == 0
+        assert library.pony_curl_perform(request) != 0
+        error = _copy_error(library, request)
+        assert b"alice:password" not in error.encode()
+        assert b"access_token=top-secret" not in error.encode()
+        assert secret_url.decode() not in error
+    finally:
+        library.pony_curl_free(request)
+
+
+def test_tls_default_rejects_untrusted_certificate(curl_shim_library, tls_certificate):
+    library = curl_shim_library
+    _configure_library(library)
+    assert library.pony_curl_global_init() == 0
+    server = _start_tls_server(*tls_certificate)
+    request = _new_tls_request(library, server.server_address[1])
+    try:
+        assert library.pony_curl_perform(request) != 0
+    finally:
+        library.pony_curl_free(request)
+        server.shutdown()
+        server.server_close()
+
+
+def test_tls_ca_file_allows_valid_hostname(curl_shim_library, tls_certificate):
+    library = curl_shim_library
+    _configure_library(library)
+    assert library.pony_curl_global_init() == 0
+    cert, _key = tls_certificate
+    server = _start_tls_server(cert, _key)
+    request = _new_tls_request(library, server.server_address[1])
+    try:
+        assert library.pony_curl_set_ca_file(request, str(cert).encode()) == 0
+        assert library.pony_curl_perform(request) == 0
+        assert library.pony_curl_http_status(request) == 200
+    finally:
+        library.pony_curl_free(request)
+        server.shutdown()
+        server.server_close()
+
+
+def test_tls_ca_file_still_rejects_wrong_hostname(curl_shim_library, tls_certificate):
+    library = curl_shim_library
+    _configure_library(library)
+    assert library.pony_curl_global_init() == 0
+    cert, _key = tls_certificate
+    server = _start_tls_server(cert, _key)
+    request = library.pony_curl_new()
+    assert request
+    try:
+        url = f"https://127.0.0.1:{server.server_address[1]}/".encode()
+        assert library.pony_curl_set_url(request, url) == 0
+        assert library.pony_curl_set_method(request, b"GET") == 0
+        assert library.pony_curl_set_ca_file(request, str(cert).encode()) == 0
+        assert library.pony_curl_perform(request) != 0
+    finally:
+        library.pony_curl_free(request)
+        server.shutdown()
+        server.server_close()
+
+
+def test_tls_insecure_mode_is_explicit_opt_in(curl_shim_library, tls_certificate):
+    library = curl_shim_library
+    _configure_library(library)
+    assert library.pony_curl_global_init() == 0
+    server = _start_tls_server(*tls_certificate)
+    request = _new_tls_request(library, server.server_address[1])
+    try:
+        assert library.pony_curl_set_insecure_tls(request, 1) == 0
+        assert library.pony_curl_perform(request) == 0
+        assert library.pony_curl_http_status(request) == 200
+    finally:
+        library.pony_curl_free(request)
+        server.shutdown()
+        server.server_close()
+
+
+@pytest.mark.skip(reason="Add a deterministic expired-certificate fixture with explicit notBefore/notAfter dates.")
+def test_tls_expired_certificate_is_rejected(curl_shim_library):
+    """Draft placeholder for the expired-certificate failure-path test."""
+    raise AssertionError("replace with generated expired certificate fixture")

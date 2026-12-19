@@ -52,6 +52,22 @@ static void pony_curl_buffer_reset(PonyCurlBuffer *buffer) {
   if (buffer->data != NULL) buffer->data[0] = 0;
 }
 
+static void pony_curl_redact_error(PonyCurlRequest *request) {
+  char *match;
+  char *end;
+  size_t replacement_length;
+
+  if (request == NULL || request->url == NULL || request->error[0] == 0) return;
+  match = strstr(request->error, request->url);
+  if (match == NULL) return;
+
+  replacement_length = strlen("[redacted URL]");
+  end = match + strlen(request->url);
+  if (replacement_length > (size_t)(end - match)) return;
+  memcpy(match, "[redacted URL]", replacement_length);
+  memmove(match + replacement_length, end, strlen(end) + 1);
+}
+
 static size_t pony_curl_write_callback(char *incoming, size_t size, size_t count,
                                        void *userdata) {
   PonyCurlBuffer *buffer = (PonyCurlBuffer *)userdata;
@@ -192,6 +208,7 @@ int pony_curl_perform(PonyCurlRequest *request) {
   request->http_status = 0;
   request->error[0] = 0;
   result = curl_easy_perform(request->easy);
+  pony_curl_redact_error(request);
   if (result != CURLE_OK) return (int)result;
   if (curl_easy_getinfo(request->easy, CURLINFO_RESPONSE_CODE, &request->http_status) != CURLE_OK)
     return CURLE_HTTP_RETURNED_ERROR;
