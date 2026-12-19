@@ -41,6 +41,7 @@ class ManifestError(Exception):
 class LibraryRef:
     link_name: str
     search_paths: list[str] = field(default_factory=list)
+    link_names: list[str] = field(default_factory=list)
 
 
 @dataclass
@@ -85,6 +86,11 @@ def _validate(data: dict[str, Any], path: Path) -> None:
     lib = data["library"]
     if not isinstance(lib, dict) or not lib.get("link_name"):
         raise ManifestError(f"{path}: 'library.link_name' is required")
+    if "link_names" in lib and (
+        not isinstance(lib["link_names"], list)
+        or not all(isinstance(name, str) and name for name in lib["link_names"])
+    ):
+        raise ManifestError(f"{path}: 'library.link_names' must be a list of strings")
 
     hdr = data["header"]
     if not isinstance(hdr, dict) or not hdr.get("name") or not hdr.get("source_path"):
@@ -116,14 +122,18 @@ _KNOWN_KEYS = frozenset({
 
 
 def _to_dict(manifest: BridgeManifest) -> dict[str, Any]:
+    library_payload: dict[str, Any] = {
+        "link_name": manifest.library.link_name,
+        "search_paths": list(manifest.library.search_paths),
+    }
+    if manifest.library.link_names:
+        library_payload["link_names"] = list(manifest.library.link_names)
+
     payload: dict[str, Any] = {
         "schema": manifest.schema,
         "name": manifest.name,
         "pony_primitive": manifest.pony_primitive,
-        "library": {
-            "link_name": manifest.library.link_name,
-            "search_paths": list(manifest.library.search_paths),
-        },
+        "library": library_payload,
         "header": {
             "name": manifest.header.name,
             "source_path": manifest.header.source_path,
@@ -161,6 +171,7 @@ def read_manifest(path: Path) -> BridgeManifest:
         library=LibraryRef(
             link_name=data["library"]["link_name"],
             search_paths=list(data["library"].get("search_paths", [])),
+            link_names=list(data["library"].get("link_names", [])),
         ),
         header=HeaderRef(
             name=data["header"]["name"],

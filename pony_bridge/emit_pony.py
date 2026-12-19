@@ -131,12 +131,14 @@ def emit_pony(
     lib_name: str,
     lib_path: Optional[str] = None,
     primitive_name: Optional[str] = None,
+    lib_names: Optional[list[str]] = None,
 ) -> str:
     """Emit a complete Pony package source for the parsed header.
 
-    lib_name:       link name without the 'lib' prefix (e.g. 'z' for libz.so)
+    lib_name:       primary link name without the 'lib' prefix (e.g. 'z')
     lib_path:       optional directory containing the library; adds use "path:..."
     primitive_name: optional override; default is 'Lib' + capitalised lib_name
+    lib_names:      optional additional link names; duplicates are removed
     """
     if primitive_name is None:
         primitive_name = _capitalize_lib(lib_name)
@@ -177,7 +179,9 @@ def emit_pony(
 
     if lib_path:
         lines.append(f'use "path:{lib_path}"')
-    lines.append(f'use "lib:{lib_name}"')
+    link_names = list(dict.fromkeys([lib_name, *(lib_names or [])]))
+    for name in link_names:
+        lines.append(f'use "lib:{name}"')
     lines.append("")
 
     if ffi_decls:

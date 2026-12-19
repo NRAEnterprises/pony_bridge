@@ -56,6 +56,20 @@ pony-bridge add z --header /usr/include/zlib.h
 
 This generates `bridges/z/z.pony` and `bridges/z/bridge.json` in the current project.
 
+For the supported OpenSSL 3.x foundation, resolve the installed development
+headers and shared libraries with the reviewed narrow facade:
+
+```sh
+pony-bridge add openssl --frontend openssl
+pony-bridge add openssl --frontend openssl --spec /opt/openssl-3
+```
+
+The generated manifest records both `libssl` and `libcrypto`. The resolver does
+not download or build OpenSSL, and it rejects unsupported versions, missing
+headers, mixed installations, and static-only libraries. The TLS safety wrapper
+and runtime handshake are deliberately deferred until ownership and certificate
+verification behavior have separate tests.
+
 Options:
 
 ```sh

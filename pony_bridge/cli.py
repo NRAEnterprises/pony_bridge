@@ -62,6 +62,7 @@ def _cmd_add(args: argparse.Namespace) -> int:
         header_path = target.header_path
         link_name = target.link_name
         lib_path = target.search_paths[0] if target.search_paths else None
+        link_names = list(target.link_names)
         clang_args = target.clang_args
     else:
         if not args.header:
@@ -70,6 +71,7 @@ def _cmd_add(args: argparse.Namespace) -> int:
         header_path = Path(args.header).expanduser().resolve()
         link_name = lib_name
         lib_path = Path(args.lib_path).expanduser().resolve() if args.lib_path else None
+        link_names = []
         clang_args = args.clang_arg or None
     project_root = (
         Path(args.project_root).expanduser().resolve()
@@ -115,6 +117,7 @@ def _cmd_add(args: argparse.Namespace) -> int:
         lib_name=link_name,
         lib_path=str(lib_path) if lib_path else None,
         primitive_name=primitive,
+        lib_names=link_names,
     )
 
     bridge_dir.mkdir(parents=True, exist_ok=True)
@@ -124,7 +127,11 @@ def _cmd_add(args: argparse.Namespace) -> int:
     manifest = BridgeManifest(
         name=lib_name,
         pony_primitive=primitive,
-        library=LibraryRef(link_name=link_name, search_paths=lib_search_paths),
+            library=LibraryRef(
+                link_name=link_name,
+                search_paths=lib_search_paths,
+                link_names=link_names,
+            ),
         header=HeaderRef(
             name=header_path.name,
             source_path=str(header_path),
@@ -232,7 +239,7 @@ def _build_parser() -> argparse.ArgumentParser:
     add_p.add_argument("--header", default=None, help="path to the C header (.h)")
     add_p.add_argument(
         "--frontend",
-        choices=("cuda", "go", "javascript", "python", "rust", "sql", "typescript"),
+        choices=("cuda", "go", "javascript", "openssl", "python", "rust", "sql", "typescript"),
         default=None,
         help="resolve the target using an installed ecosystem frontend",
     )

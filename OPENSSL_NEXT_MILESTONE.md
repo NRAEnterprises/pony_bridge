@@ -6,6 +6,22 @@ Deliver the OpenSSL discovery and raw-binding foundation without exposing an uns
 
 The verified TLS wrapper and runtime handshake belong to the following milestone. Keeping this boundary narrow prevents library discovery, ABI modeling, ownership design, and security policy from being merged as one unreviewable change.
 
+## Foundation status
+
+The discovery and raw-binding foundation is implemented. `ResolvedTarget` and
+the manifest now retain the original `link_name` while optionally recording
+deterministic `link_names`; the emitter produces one Pony link directive per
+library; and `pony-bridge add openssl --frontend openssl` resolves OpenSSL 3.x
+through an explicit prefix, supported environment variables, `pkg-config`, or
+standard system paths. The resolver parses the committed
+`pony_bridge/openssl_facade.h`, not the full installed OpenSSL header graph.
+
+The implementation has resolver refusal tests, facade parsing tests, manifest
+round-trip tests, CLI generation coverage, and a clean ponyc 0.78.2 compile
+against the installed OpenSSL 3.0.13 development files. The next milestone is
+the reviewed ownership and verification wrapper; this foundation does not yet
+claim to provide a secure TLS client.
+
 ## Step 1: settle the multi-library target contract
 
 OpenSSL requires both `libssl` and `libcrypto`, while the current `ResolvedTarget` carries one `link_name`. Extend the target and manifest models in a backward-compatible way.

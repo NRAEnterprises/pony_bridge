@@ -54,6 +54,7 @@ class ResolvedTarget:
     - link_name     — link name WITHOUT 'lib' prefix (e.g. "z" for libz)
     - search_paths  — directories containing the library for use "path:..."
     - clang_args    — extra arguments passed to libclang (e.g. -I/usr/include)
+    - link_names    — optional additional libraries, retaining link_name for compatibility
     - notes         — provenance for the generated bridge.json (e.g.
                       "cbindgen 0.26", "CPython 3.12", "CUDA 12.3")
     """
@@ -62,6 +63,7 @@ class ResolvedTarget:
     search_paths: list[Path] = field(default_factory=list)
     clang_args: list[str] = field(default_factory=lambda: ["-x", "c"])
     notes: list[str] = field(default_factory=list)
+    link_names: list[str] = field(default_factory=list)
 
 
 def host_c_include_args() -> list[str]:
@@ -116,6 +118,7 @@ _KNOWN_FRONTENDS: frozenset[str] = frozenset({
     "sql",
     "javascript",
     "typescript",
+    "openssl",
 })
 
 
