@@ -75,6 +75,74 @@ def _start_tls_server(cert: Path, key: Path):
     return server
 
 
+def _generate_expired_certificate(openssl: str, directory: Path):
+    key = directory / "expired.key"
+    request = directory / "expired.csr"
+    cert = directory / "expired.crt"
+    config = directory / "expired-openssl.cnf"
+    command = [
+        openssl,
+        "req",
+        "-new",
+        "-newkey",
+        "rsa:2048",
+        "-nodes",
+        "-keyout",
+        str(key),
+        "-out",
+        str(request),
+        "-subj",
+        "/CN=localhost",
+    ]
+    result = subprocess.run(command, text=True, capture_output=True, check=False)
+    if result.returncode != 0:
+        pytest.fail(f"could not create expired-certificate key request:\n{result.stderr}")
+
+    new_certs = directory / "newcerts"
+    new_certs.mkdir()
+    (directory / "index.txt").write_text("")
+    (directory / "serial").write_text("1000\n")
+    config.write_text(
+        f"""[ ca ]
+default_ca = local_ca
+[ local_ca ]
+database = {directory / 'index.txt'}
+serial = {directory / 'serial'}
+new_certs_dir = {new_certs}
+default_md = sha256
+policy = policy_any
+[ policy_any ]
+commonName = supplied
+[ v3_req ]
+subjectAltName = DNS:localhost
+"""
+    )
+    command = [
+        openssl,
+        "ca",
+        "-selfsign",
+        "-batch",
+        "-config",
+        str(config),
+        "-in",
+        str(request),
+        "-keyfile",
+        str(key),
+        "-out",
+        str(cert),
+        "-startdate",
+        "20000101000000Z",
+        "-enddate",
+        "20000102000000Z",
+        "-extensions",
+        "v3_req",
+    ]
+    result = subprocess.run(command, text=True, capture_output=True, check=False)
+    if result.returncode != 0:
+        pytest.fail(f"could not create expired certificate:\n{result.stderr}")
+    return cert, key
+
+
 def _copy_error(library, request) -> str:
     error = ctypes.create_string_buffer(512)
     assert library.pony_curl_copy_error(request, error, len(error)) == 0
@@ -210,7 +278,20 @@ def test_tls_insecure_mode_is_explicit_opt_in(curl_shim_library, tls_certificate
         server.server_close()
 
 
-@pytest.mark.skip(reason="Add a deterministic expired-certificate fixture with explicit notBefore/notAfter dates.")
-def test_tls_expired_certificate_is_rejected(curl_shim_library):
-    """Draft placeholder for the expired-certificate failure-path test."""
-    raise AssertionError("replace with generated expired certificate fixture")
+def test_tls_expired_certificate_is_rejected(curl_shim_library, tmp_path):
+    openssl = shutil.which("openssl")
+    if openssl is None:
+        pytest.skip("openssl is required for local TLS verification tests")
+    cert, key = _generate_expired_certificate(openssl, tmp_path)
+    library = curl_shim_library
+    _configure_library(library)
+    assert library.pony_curl_global_init() == 0
+    server = _start_tls_server(cert, key)
+    request = _new_tls_request(library, server.server_address[1])
+    try:
+        assert library.pony_curl_set_ca_file(request, str(cert).encode()) == 0
+        assert library.pony_curl_perform(request) != 0
+    finally:
+        library.pony_curl_free(request)
+        server.shutdown()
+        server.server_close()

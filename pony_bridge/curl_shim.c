@@ -55,17 +55,21 @@ static void pony_curl_buffer_reset(PonyCurlBuffer *buffer) {
 static void pony_curl_redact_error(PonyCurlRequest *request) {
   char *match;
   char *end;
+  size_t url_length;
   size_t replacement_length;
 
   if (request == NULL || request->url == NULL || request->error[0] == 0) return;
-  match = strstr(request->error, request->url);
-  if (match == NULL) return;
-
+  url_length = strlen(request->url);
   replacement_length = strlen("[redacted URL]");
-  end = match + strlen(request->url);
-  if (replacement_length > (size_t)(end - match)) return;
-  memcpy(match, "[redacted URL]", replacement_length);
-  memmove(match + replacement_length, end, strlen(end) + 1);
+  if (replacement_length > url_length) return;
+
+  match = strstr(request->error, request->url);
+  while (match != NULL) {
+    end = match + url_length;
+    memmove(match + replacement_length, end, strlen(end) + 1);
+    memcpy(match, "[redacted URL]", replacement_length);
+    match = strstr(match + replacement_length, request->url);
+  }
 }
 
 static size_t pony_curl_write_callback(char *incoming, size_t size, size_t count,

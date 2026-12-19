@@ -72,15 +72,15 @@ int main(void) {
   expect(strcmp(request.error, "x http://a y") == 0,
          "short url is not rewritten");
 
-  /* Documented limitation: only the first occurrence is replaced. */
+  /* Every duplicate occurrence must be replaced. */
   memset(&request, 0, sizeof(request));
   request.url = (char *)url;
   strcpy(request.error, "first http://alice:password@example.test/private?access_token=top-secret and second http://alice:password@example.test/private?access_token=top-secret");
   pony_curl_redact_error(&request);
-  expect(strncmp(request.error, "first [redacted URL] and second ", 31) == 0,
-         "first occurrence is replaced");
-  expect(strstr(request.error, "password") != NULL,
-         "second occurrence currently remains (known limitation)");
+  expect(strcmp(request.error, "first [redacted URL] and second [redacted URL]") == 0,
+         "all duplicate occurrences are replaced");
+  expect(strstr(request.error, "password") == NULL, "duplicate credentials removed");
+  expect(strstr(request.error, "top-secret") == NULL, "duplicate query token removed");
 
   if (failures != 0) {
     printf("%d expectation(s) failed\n", failures);
