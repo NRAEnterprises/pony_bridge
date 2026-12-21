@@ -80,6 +80,11 @@ def _generate_expired_certificate(openssl: str, directory: Path):
     request = directory / "expired.csr"
     cert = directory / "expired.crt"
     config = directory / "expired-openssl.cnf"
+
+    def config_path(path: Path) -> str:
+        value = str(path).replace("\\", "\\\\").replace('"', '\\"')
+        return f'"{value}"'
+
     command = [
         openssl,
         "req",
@@ -106,9 +111,9 @@ def _generate_expired_certificate(openssl: str, directory: Path):
         f"""[ ca ]
 default_ca = local_ca
 [ local_ca ]
-database = {directory / 'index.txt'}
-serial = {directory / 'serial'}
-new_certs_dir = {new_certs}
+database = {config_path(directory / 'index.txt')}
+serial = {config_path(directory / 'serial')}
+new_certs_dir = {config_path(new_certs)}
 default_md = sha256
 policy = policy_any
 [ policy_any ]
