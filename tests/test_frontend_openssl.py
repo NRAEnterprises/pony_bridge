@@ -173,6 +173,19 @@ def test_pkg_config_returns_none_without_executable(monkeypatch):
     assert openssl._pkg_config() is None
 
 
+def test_pkg_config_skips_package_when_flags_probe_fails(monkeypatch):
+    monkeypatch.setattr(openssl.shutil, "which", lambda name: "/usr/bin/pkg-config")
+
+    def fake_run(command, label):
+        if command[1] == "--modversion":
+            return _completed(0, "3.0.13\n")
+        return _completed(1)
+
+    monkeypatch.setattr(openssl, "_run", fake_run)
+
+    assert openssl._pkg_config() is None
+
+
 def test_resolve_prefers_openssl_home_over_root_dir(monkeypatch, tmp_path):
     home = make_prefix(tmp_path / "home")
     root = make_prefix(tmp_path / "root")
@@ -330,10 +343,30 @@ def test_openssl_version_returns_unknown_when_command_fails(monkeypatch, tmp_pat
     assert openssl._openssl_version() == "unknown"
 
 
+def test_openssl_version_returns_unknown_when_probe_raises(monkeypatch, tmp_path):
+    executable = tmp_path / "openssl"
+    executable.touch()
+    monkeypatch.setattr(openssl.shutil, "which", lambda name: str(executable))
+
+    def fail(command, label):
+        raise FrontendError("probe failed")
+
+    monkeypatch.setattr(openssl, "_run", fail)
+
+    with pytest.raises(FrontendError, match="probe failed"):
+        openssl._openssl_version()
+
+
 def test_openssl_version_returns_unknown_without_executable(monkeypatch):
     monkeypatch.setattr(openssl.shutil, "which", lambda name: None)
 
     assert openssl._openssl_version() == "unknown"
+
+
+def test_openssl_version_skips_missing_prefix_executable(monkeypatch, tmp_path):
+    monkeypatch.setattr(openssl.shutil, "which", lambda name: None)
+
+    assert openssl._openssl_version(tmp_path) == "unknown"
 
 
 def test_resolve_rejects_missing_explicit_prefix(tmp_path):
