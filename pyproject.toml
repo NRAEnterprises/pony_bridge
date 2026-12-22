@@ -27,6 +27,9 @@ dependencies = [
 test = [
     "pytest>=8",
 ]
+typecheck = [
+    "pyright==1.1.411",
+]
 
 [project.urls]
 Homepage = "https://github.com/NRAEnterprises/pony-bridge"
