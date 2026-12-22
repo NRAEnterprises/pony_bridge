@@ -33,7 +33,7 @@ class _IntegrationHandler(http.server.BaseHTTPRequestHandler):
         self.end_headers()
         self.wfile.write(body)
 
-    def log_message(self, _format, *args):
+    def log_message(self, format, *args):
         return
 
 

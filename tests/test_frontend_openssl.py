@@ -3,6 +3,7 @@
 import json
 import subprocess
 from pathlib import Path
+from typing import Iterable, cast
 
 import pytest
 
@@ -255,7 +256,8 @@ def test_unique_paths_skips_resolution_errors(tmp_path):
     valid = tmp_path / "valid"
     valid.mkdir()
 
-    assert openssl._unique_paths([BrokenPath(), valid, valid]) == [valid.resolve()]
+    paths = cast(Iterable[Path], [BrokenPath(), valid, valid])
+    assert openssl._unique_paths(paths) == [valid.resolve()]
 
 
 @pytest.mark.parametrize("error", [OSError("missing executable"), subprocess.SubprocessError("failed")])
@@ -298,7 +300,8 @@ def test_find_shared_skips_unreadable_directory():
         def iterdir(self):
             raise OSError("permission denied")
 
-    assert openssl._find_shared([UnreadableDirectory()], "ssl") is None
+    lib_dirs = cast(Iterable[Path], [UnreadableDirectory()])
+    assert openssl._find_shared(lib_dirs, "ssl") is None
 
 
 def test_openssl_version_uses_prefix_executable(monkeypatch, tmp_path):
