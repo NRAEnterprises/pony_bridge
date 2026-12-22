@@ -229,3 +229,146 @@ def test_resolve_uses_standard_paths_when_environment_and_pkg_config_fail(monkey
 
     assert any("Discovery: standard system paths" in note for note in target.notes)
     assert target.search_paths == [(prefix / "lib").resolve()]
+
+
+def test_unique_paths_skips_resolution_errors(tmp_path):
+    class BrokenPath:
+        def expanduser(self):
+            return self
+
+        def resolve(self):
+            raise OSError("broken path")
+
+    valid = tmp_path / "valid"
+    valid.mkdir()
+
+    assert openssl._unique_paths([BrokenPath(), valid, valid]) == [valid.resolve()]
+
+
+@pytest.mark.parametrize("error", [OSError("missing executable"), subprocess.SubprocessError("failed")])
+def test_run_wraps_subprocess_errors(monkeypatch, error):
+    def fail(*args, **kwargs):
+        raise error
+
+    monkeypatch.setattr(openssl.subprocess, "run", fail)
+
+    with pytest.raises(FrontendError, match="could not run probe"):
+        openssl._run(["probe"], "probe")
+
+
+@pytest.mark.parametrize(
+    ("machine", "expected"),
+    [
+        ("aarch64", "aarch64-linux-gnu"),
+        ("arm64", "aarch64-linux-gnu"),
+        ("x86_64", "x86_64-linux-gnu"),
+        ("amd64", "x86_64-linux-gnu"),
+        ("riscv64", None),
+    ],
+)
+def test_system_dirs_handles_known_and_unknown_architectures(monkeypatch, machine, expected):
+    monkeypatch.setattr(openssl.platform, "machine", lambda: machine)
+    monkeypatch.setattr(openssl, "_unique_paths", lambda paths: list(paths))
+
+    include_dirs, lib_dirs = openssl._system_dirs()
+
+    assert include_dirs == [Path("/usr/local/include"), Path("/usr/include")]
+    if expected is None:
+        assert lib_dirs == [Path("/usr/lib"), Path("/usr/local/lib"), Path("/lib")]
+    else:
+        assert lib_dirs[:2] == [Path("/usr/lib") / expected, Path("/lib") / expected]
+        assert lib_dirs[2:] == [Path("/usr/lib"), Path("/usr/local/lib"), Path("/lib")]
+
+
+def test_find_shared_skips_unreadable_directory():
+    class UnreadableDirectory:
+        def iterdir(self):
+            raise OSError("permission denied")
+
+    assert openssl._find_shared([UnreadableDirectory()], "ssl") is None
+
+
+def test_openssl_version_uses_prefix_executable(monkeypatch, tmp_path):
+    executable = tmp_path / "bin" / "openssl"
+    executable.parent.mkdir()
+    executable.touch()
+    monkeypatch.setattr(openssl, "_run", lambda command, label: _completed(0, "OpenSSL 3.2.1\n"))
+
+    assert openssl._openssl_version(tmp_path) == "3.2.1"
+
+
+def test_openssl_version_uses_path_executable(monkeypatch, tmp_path):
+    executable = tmp_path / "openssl"
+    executable.touch()
+    monkeypatch.setattr(openssl.shutil, "which", lambda name: str(executable))
+    monkeypatch.setattr(openssl, "_run", lambda command, label: _completed(0, "OpenSSL 3.0.13\n"))
+
+    assert openssl._openssl_version() == "3.0.13"
+
+
+@pytest.mark.parametrize(
+    ("stdout", "expected"),
+    [("OpenSSL 1.1.1\n", "1.1.1"), ("not an OpenSSL version\n", "unknown")],
+)
+def test_openssl_version_returns_unknown_for_unsupported_or_malformed_output(
+    monkeypatch, tmp_path, stdout, expected
+):
+    executable = tmp_path / "openssl"
+    executable.touch()
+    monkeypatch.setattr(openssl.shutil, "which", lambda name: str(executable))
+    monkeypatch.setattr(openssl, "_run", lambda command, label: _completed(0, stdout))
+
+    assert openssl._openssl_version() == expected
+
+
+def test_openssl_version_returns_unknown_when_command_fails(monkeypatch, tmp_path):
+    executable = tmp_path / "openssl"
+    executable.touch()
+    monkeypatch.setattr(openssl.shutil, "which", lambda name: str(executable))
+    monkeypatch.setattr(openssl, "_run", lambda command, label: _completed(1))
+
+    assert openssl._openssl_version() == "unknown"
+
+
+def test_openssl_version_returns_unknown_without_executable(monkeypatch):
+    monkeypatch.setattr(openssl.shutil, "which", lambda name: None)
+
+    assert openssl._openssl_version() == "unknown"
+
+
+def test_resolve_rejects_missing_explicit_prefix(tmp_path):
+    with pytest.raises(FrontendError, match="prefix not found"):
+        openssl.resolve(str(tmp_path / "missing"))
+
+
+def test_resolve_rejects_missing_ssl_header(monkeypatch, tmp_path):
+    prefix = make_prefix(tmp_path, ssl=False)
+    monkeypatch.setattr(openssl, "_openssl_version", lambda prefix=None: "3.0.13")
+
+    with pytest.raises(FrontendError, match="ssl.h"):
+        openssl.resolve(str(prefix))
+
+
+def test_resolve_rejects_missing_shared_crypto_library(monkeypatch, tmp_path):
+    prefix = make_prefix(tmp_path)
+    (prefix / "lib" / "libcrypto.so").unlink()
+    monkeypatch.setattr(openssl, "_openssl_version", lambda prefix=None: "3.0.13")
+
+    with pytest.raises(FrontendError, match="libcrypto"):
+        openssl.resolve(str(prefix))
+
+
+def test_resolve_rejects_missing_packaged_facade(monkeypatch, tmp_path):
+    prefix = make_prefix(tmp_path)
+    original_is_file = Path.is_file
+
+    def missing_facade(path):
+        if path.name == "openssl_facade.h":
+            return False
+        return original_is_file(path)
+
+    monkeypatch.setattr(Path, "is_file", missing_facade)
+    monkeypatch.setattr(openssl, "_openssl_version", lambda prefix=None: "3.0.13")
+
+    with pytest.raises(FrontendError, match="facade is missing"):
+        openssl.resolve(str(prefix))
