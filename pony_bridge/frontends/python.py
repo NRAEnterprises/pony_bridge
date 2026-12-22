@@ -199,7 +199,7 @@ def resolve(spec: str = "", **opts) -> ResolvedTarget:
             library_path = candidate
             library_name = name
             break
-    if library_path is None:
+    if library_path is None or library_name is None:
         raise FrontendError(
             f"libpython library not found in {libdir_path} "
             f"(looked for: {', '.join(candidates)}). "
