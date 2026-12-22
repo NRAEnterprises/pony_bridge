@@ -1,6 +1,7 @@
 """Tests for the OpenSSL discovery and raw-binding foundation."""
 
 import json
+import subprocess
 from pathlib import Path
 
 import pytest
@@ -95,3 +96,136 @@ def test_multiple_libraries_are_emitted_and_manifested(tmp_path):
     data = json.loads(path.read_text())
     assert data["library"]["link_names"] == ["ssl", "crypto"]
     assert read_manifest(path).library.link_names == ["ssl", "crypto"]
+
+
+def _completed(returncode=0, stdout=""):
+    return subprocess.CompletedProcess([], returncode, stdout=stdout, stderr="")
+
+
+def test_pkg_config_uses_first_working_package_and_parses_flags(monkeypatch, tmp_path):
+    include = tmp_path / "include"
+    lib = tmp_path / "lib"
+    include.mkdir()
+    lib.mkdir()
+    calls = []
+
+    monkeypatch.setattr(openssl.shutil, "which", lambda name: "/usr/bin/pkg-config")
+
+    def fake_run(command, label):
+        calls.append(command)
+        package = command[2]
+        if command[1] == "--modversion":
+            return _completed(0 if package == "libssl" else 1, "3.0.13\n")
+        return _completed(0, f"-I{include} -L{lib} -lssl -lcrypto -lz\n")
+
+    monkeypatch.setattr(openssl, "_run", fake_run)
+    monkeypatch.setattr(openssl, "_system_dirs", lambda: ([], []))
+
+    result = openssl._pkg_config()
+
+    assert result is not None
+    include_dirs, lib_dirs, link_names, method = result
+    assert include_dirs == [include.resolve()]
+    assert lib_dirs == [lib.resolve()]
+    assert link_names == ["ssl", "crypto", "z"]
+    assert method == "pkg-config libssl (3.0.13)"
+    assert calls[:2] == [
+        ["/usr/bin/pkg-config", "--modversion", "openssl"],
+        ["/usr/bin/pkg-config", "--modversion", "libssl"],
+    ]
+
+
+def test_pkg_config_falls_back_to_system_dirs_when_flags_are_absent(monkeypatch, tmp_path):
+    system_include = tmp_path / "system-include"
+    system_lib = tmp_path / "system-lib"
+    system_include.mkdir()
+    system_lib.mkdir()
+    monkeypatch.setattr(openssl.shutil, "which", lambda name: "/usr/bin/pkg-config")
+    monkeypatch.setattr(openssl, "_system_dirs", lambda: ([system_include], [system_lib]))
+
+    def fake_run(command, label):
+        if command[1] == "--modversion":
+            return _completed(0, "3.2.1\n")
+        return _completed(0, "\n")
+
+    monkeypatch.setattr(openssl, "_run", fake_run)
+
+    result = openssl._pkg_config()
+
+    assert result is not None
+    include_dirs, lib_dirs, link_names, method = result
+    assert include_dirs == [system_include.resolve()]
+    assert lib_dirs == [system_lib.resolve()]
+    assert link_names == []
+    assert method == "pkg-config openssl (3.2.1)"
+
+
+def test_pkg_config_returns_none_when_all_packages_fail(monkeypatch):
+    monkeypatch.setattr(openssl.shutil, "which", lambda name: "/usr/bin/pkg-config")
+    monkeypatch.setattr(openssl, "_run", lambda command, label: _completed(1))
+
+    assert openssl._pkg_config() is None
+
+
+def test_pkg_config_returns_none_without_executable(monkeypatch):
+    monkeypatch.setattr(openssl.shutil, "which", lambda name: None)
+
+    assert openssl._pkg_config() is None
+
+
+def test_resolve_prefers_openssl_home_over_root_dir(monkeypatch, tmp_path):
+    home = make_prefix(tmp_path / "home")
+    root = make_prefix(tmp_path / "root")
+    monkeypatch.setenv("OPENSSL_HOME", str(home))
+    monkeypatch.setenv("OPENSSL_ROOT_DIR", str(root))
+    monkeypatch.setattr(openssl, "_openssl_version", lambda prefix=None: "3.0.13")
+
+    target = openssl.resolve()
+
+    assert any(f"OPENSSL_HOME={home.resolve()}" in note for note in target.notes)
+    assert target.search_paths == [(home / "lib").resolve()]
+
+
+def test_resolve_uses_root_dir_when_home_is_invalid(monkeypatch, tmp_path):
+    root = make_prefix(tmp_path / "root")
+    monkeypatch.setenv("OPENSSL_HOME", str(tmp_path / "missing-home"))
+    monkeypatch.setenv("OPENSSL_ROOT_DIR", str(root))
+    monkeypatch.setattr(openssl, "_openssl_version", lambda prefix=None: "3.0.13")
+
+    target = openssl.resolve()
+
+    assert any(f"OPENSSL_ROOT_DIR={root.resolve()}" in note for note in target.notes)
+    assert target.search_paths == [(root / "lib").resolve()]
+
+
+def test_resolve_falls_back_to_pkg_config_after_invalid_environment(monkeypatch, tmp_path):
+    pkg_prefix = make_prefix(tmp_path / "pkg")
+    include_dirs, lib_dirs = openssl._prefix_dirs(pkg_prefix)
+    monkeypatch.setenv("OPENSSL_HOME", str(tmp_path / "missing-home"))
+    monkeypatch.setenv("OPENSSL_ROOT_DIR", str(tmp_path / "missing-root"))
+    monkeypatch.setattr(
+        openssl,
+        "_pkg_config",
+        lambda: (include_dirs, lib_dirs, ["ssl", "crypto"], "pkg-config openssl (3.0.13)"),
+    )
+    monkeypatch.setattr(openssl, "_openssl_version", lambda prefix=None: "3.0.13")
+
+    target = openssl.resolve()
+
+    assert any("Discovery: pkg-config openssl (3.0.13)" in note for note in target.notes)
+    assert target.search_paths == [(pkg_prefix / "lib").resolve()]
+
+
+def test_resolve_uses_standard_paths_when_environment_and_pkg_config_fail(monkeypatch, tmp_path):
+    prefix = make_prefix(tmp_path / "system")
+    include_dirs, lib_dirs = openssl._prefix_dirs(prefix)
+    monkeypatch.delenv("OPENSSL_HOME", raising=False)
+    monkeypatch.delenv("OPENSSL_ROOT_DIR", raising=False)
+    monkeypatch.setattr(openssl, "_pkg_config", lambda: None)
+    monkeypatch.setattr(openssl, "_system_dirs", lambda: (include_dirs, lib_dirs))
+    monkeypatch.setattr(openssl, "_openssl_version", lambda prefix=None: "3.0.13")
+
+    target = openssl.resolve()
+
+    assert any("Discovery: standard system paths" in note for note in target.notes)
+    assert target.search_paths == [(prefix / "lib").resolve()]
