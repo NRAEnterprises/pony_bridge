@@ -21,6 +21,8 @@ def test_verification_is_enabled_and_hostname_is_configured():
     assert "OpenSSLVerify.peer()" in WRAPPER
     assert "sSL_CTX_set_verify" in WRAPPER
     assert "sSL_set1_host" in WRAPPER
+    assert "sSL_ctrl" in WRAPPER
+    assert "set_tlsext_host_name" in WRAPPER
     assert "certificate_verified" in WRAPPER
     assert "sSL_get_verify_result" in WRAPPER
 
@@ -38,3 +40,16 @@ def test_scope_excludes_callbacks_and_custom_bios():
     assert "SSL_CTX_set_verify" in FACADE
     assert "void *callback" in FACADE
     assert "TlsError" in TYPES
+
+
+def test_io_and_finalization_do_not_hide_failure_or_leak_context_users():
+    assert "if data.size() == 0 then return 0 end" in WRAPPER
+    assert "if rc > 0 then" in WRAPPER
+    assert "fun _final()" in WRAPPER
+    assert "_context._release()" in WRAPPER[WRAPPER.index("fun _final()"):]
+
+
+def test_trust_mode_and_verification_result_are_explicit():
+    assert "use_default_trust: Bool = true" in WRAPPER
+    assert "use_default_trust and" in WRAPPER
+    assert "or not _handshaken" in WRAPPER

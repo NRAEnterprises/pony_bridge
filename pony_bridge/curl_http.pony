@@ -30,6 +30,10 @@ class ref CurlRequest
   fun ref set_method(method: String val): (None | CurlError) =>
     _set_string("pony_curl_set_method", LibCurl.pony_curl_set_method(_request, method.cstring()))
 
+  fun ref set_request_body(body: ByteSeq): (None | CurlError) =>
+    _set_result("pony_curl_set_request_body",
+      LibCurl.pony_curl_set_request_body(_request, body.cpointer(), body.size().u64()))
+
   fun ref set_timeout_ms(timeout_ms: U64): (None | CurlError) =>
     _set_result("pony_curl_set_timeout_ms", LibCurl.pony_curl_set_timeout_ms(_request, timeout_ms))
 

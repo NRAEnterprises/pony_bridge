@@ -28,8 +28,8 @@ The resolver may locate an installed libcurl but must not download, build, or si
 
 The first release should support a bounded synchronous request worker with:
 
-- URL and HTTP method selection;
-- bounded request and response bodies;
+- URL and HTTP method selection (HTTP and HTTPS only in v1);
+- bounded request and response bodies, with an owned request-body setter capped at 1 MiB;
 - connect, total, and low-speed timeouts;
 - CA verification enabled by default;
 - explicit opt-in insecure TLS mode that is visibly named and documented;
@@ -60,6 +60,8 @@ LIBCURL_NEXT_MILESTONE.md           # staged implementation plan
 - The wrapper owns response bytes after the worker copies them into a bounded Pony value.
 - File descriptors and callbacks are not exposed in version 1.
 - TLS peer and host verification are enabled by default.
+- The shim sets `CURLOPT_NOSIGNAL` and performs no signal-based timeout handling;
+  this is required for threaded Pony workers.
 - Insecure TLS requires a distinct constructor or explicit policy object.
 - Blocking `curl_easy_perform` must not run on an unrelated actor's scheduler path.
 - Cancellation is a worker operation with a bounded join/cleanup policy; it must not leave a native handle reachable after the Pony request completes.

@@ -14,9 +14,10 @@ extern "C" {
 
 typedef struct PonyCurlRequest PonyCurlRequest;
 
-/* Call once during process startup. There is intentionally no global cleanup
- * function: libcurl documents global cleanup as process-wide and unsafe to
- * coordinate with concurrent requests. */
+/* Idempotent process-wide initialization; safe to call from concurrent request
+ * constructors. There is intentionally no global cleanup function: libcurl
+ * documents global cleanup as process-wide and unsafe to coordinate with
+ * concurrent requests. */
 int pony_curl_global_init(void);
 
 PonyCurlRequest *pony_curl_new(void);
@@ -24,6 +25,8 @@ void pony_curl_free(PonyCurlRequest *request);
 
 int pony_curl_set_url(PonyCurlRequest *request, const char *url);
 int pony_curl_set_method(PonyCurlRequest *request, const char *method);
+int pony_curl_set_request_body(PonyCurlRequest *request, const unsigned char *body,
+                               unsigned long size);
 int pony_curl_set_timeout_ms(PonyCurlRequest *request, unsigned long timeout_ms);
 int pony_curl_set_connect_timeout_ms(PonyCurlRequest *request, unsigned long timeout_ms);
 int pony_curl_set_low_speed(PonyCurlRequest *request, unsigned long bytes_per_second,

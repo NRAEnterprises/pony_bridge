@@ -23,6 +23,10 @@ void SSL_CTX_free(SSL_CTX *ctx);
 SSL *SSL_new(SSL_CTX *ctx);
 void SSL_free(SSL *ssl);
 int SSL_set_fd(SSL *ssl, int fd);
+/* SSL_set_tlsext_host_name is an OpenSSL macro over SSL_ctrl, so expose the
+ * stable underlying function and pass SSL_CTRL_SET_TLSEXT_HOSTNAME (55) from
+ * the Pony wrapper. */
+long SSL_ctrl(SSL *ssl, int command, long larg, void *parg);
 int SSL_connect(SSL *ssl);
 int SSL_read(SSL *ssl, unsigned char *buffer, int length);
 int SSL_write(SSL *ssl, const unsigned char *buffer, int length);

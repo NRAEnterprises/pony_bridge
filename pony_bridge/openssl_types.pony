@@ -16,6 +16,10 @@ primitive OpenSSLError
 primitive OpenSSLVerifyResult
   fun ok(): I64 => 0
 
+primitive OpenSSLControl
+  // SSL_CTRL_SET_TLSEXT_HOSTNAME from OpenSSL tls1.h.
+  fun set_tlsext_host_name(): I32 => 55
+
 primitive TlsReady
 primitive TlsWantRead
 primitive TlsWantWrite

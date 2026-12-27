@@ -48,7 +48,7 @@ actor Main
     try
       let context = OpenSSLContext()
 
-      // Optional: replace or supplement the platform trust configuration.
+      // Optional: add a CA file or directory to the platform trust configuration.
       match context.load_verify_locations("./ca-bundle.pem", None)
       | None => None
       | let problem: TlsError =>
@@ -93,7 +93,7 @@ actor Main
 
 `TlsWantRead` and `TlsWantWrite` are normal nonblocking-style retry results from the OpenSSL state machine. The current wrapper does not provide an actor scheduler integration, socket readiness watcher, callback, or BIO implementation; the application worker must supply that policy.
 
-For a default-trust connection, omit `load_verify_locations` and let `OpenSSLContext()` load the platform trust paths. `SSL_VERIFY_PEER` is enabled by the wrapper, and `OpenSSLConnection` configures the hostname with `SSL_set1_host`. `certificate_verified()` requires a completed handshake, a peer certificate, and an OpenSSL verification result of `X509_V_OK`.
+For a default-trust connection, omit `load_verify_locations` and let `OpenSSLContext()` load the platform trust paths. Custom locations supplied to `load_verify_locations` supplement those defaults. For a private-only trust store, construct `OpenSSLContext(false)` and then load the required file or directory before creating a connection; this mode does not load platform default roots. `SSL_VERIFY_PEER` is enabled by the wrapper, `OpenSSLConnection` configures both hostname verification with `SSL_set1_host` and SNI for the ClientHello, and `certificate_verified()` requires a completed handshake, a peer certificate, and an OpenSSL verification result of `X509_V_OK`. `verify_result()` returns `-1` until the handshake has completed.
 
 ## Ownership and cleanup
 

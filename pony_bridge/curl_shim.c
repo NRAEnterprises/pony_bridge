@@ -1,13 +1,17 @@
 #include "curl_shim.h"
 
 #include <curl/curl.h>
+#include <stdatomic.h>
 #include <limits.h>
 #include <stdint.h>
 #include <stdlib.h>
 #include <string.h>
 
 #define PONY_CURL_DEFAULT_MAX_RESPONSE (1024UL * 1024UL)
+#define PONY_CURL_DEFAULT_MAX_REQUEST (1024UL * 1024UL)
 #define PONY_CURL_ERROR_SIZE CURL_ERROR_SIZE
+
+static atomic_int pony_curl_global_state;
 
 typedef struct pony_curl_buffer {
   unsigned char *data;
@@ -21,6 +25,8 @@ struct PonyCurlRequest {
   CURL *easy;
   char *url;
   char *method;
+  unsigned char *request_body;
+  size_t request_body_size;
   char *ca_file;
   PonyCurlBuffer response;
   char error[PONY_CURL_ERROR_SIZE];
@@ -43,6 +49,16 @@ static int pony_curl_copy_string(char **destination, const char *source) {
   memcpy(copy, source, length + 1);
   free(*destination);
   *destination = copy;
+  return 1;
+}
+
+static int pony_curl_valid_method(const char *method) {
+  const unsigned char *cursor = (const unsigned char *)method;
+  if (cursor == NULL || *cursor == 0) return 0;
+  while (*cursor != 0) {
+    unsigned char value = *cursor++;
+    if (value < 0x21 || value > 0x7e) return 0;
+  }
   return 1;
 }
 
@@ -106,7 +122,17 @@ static size_t pony_curl_write_callback(char *incoming, size_t size, size_t count
 }
 
 int pony_curl_global_init(void) {
-  return (int)curl_global_init(CURL_GLOBAL_DEFAULT);
+  int expected = 0;
+  int state;
+  if (atomic_compare_exchange_strong(&pony_curl_global_state, &expected, 1)) {
+    int result = (int)curl_global_init(CURL_GLOBAL_DEFAULT);
+    atomic_store(&pony_curl_global_state, result == CURLE_OK ? 2 : -1);
+    return result;
+  }
+  do {
+    state = atomic_load(&pony_curl_global_state);
+  } while (state == 1);
+  return state == 2 ? CURLE_OK : CURLE_FAILED_INIT;
 }
 
 PonyCurlRequest *pony_curl_new(void) {
@@ -126,6 +152,9 @@ PonyCurlRequest *pony_curl_new(void) {
   curl_easy_setopt(request->easy, CURLOPT_WRITEFUNCTION, pony_curl_write_callback);
   curl_easy_setopt(request->easy, CURLOPT_WRITEDATA, &request->response);
   curl_easy_setopt(request->easy, CURLOPT_FOLLOWLOCATION, 0L);
+  curl_easy_setopt(request->easy, CURLOPT_NOSIGNAL, 1L);
+  curl_easy_setopt(request->easy, CURLOPT_PROTOCOLS_STR, "http,https");
+  curl_easy_setopt(request->easy, CURLOPT_REDIR_PROTOCOLS_STR, "http,https");
   curl_easy_setopt(request->easy, CURLOPT_SSL_VERIFYPEER, 1L);
   curl_easy_setopt(request->easy, CURLOPT_SSL_VERIFYHOST, 2L);
   return request;
@@ -136,6 +165,7 @@ void pony_curl_free(PonyCurlRequest *request) {
   if (request->easy != NULL) curl_easy_cleanup(request->easy);
   free(request->url);
   free(request->method);
+  free(request->request_body);
   free(request->ca_file);
   free(request->response.data);
   free(request);
@@ -149,8 +179,27 @@ int pony_curl_set_url(PonyCurlRequest *request, const char *url) {
 
 int pony_curl_set_method(PonyCurlRequest *request, const char *method) {
   if (request == NULL || request->easy == NULL || method == NULL) return 1;
+  if (!pony_curl_valid_method(method)) return 1;
   if (!pony_curl_copy_string(&request->method, method)) return 1;
   return (int)curl_easy_setopt(request->easy, CURLOPT_CUSTOMREQUEST, request->method);
+}
+
+int pony_curl_set_request_body(PonyCurlRequest *request, const unsigned char *body,
+                               unsigned long size) {
+  unsigned char *copy = NULL;
+  if (request == NULL || request->easy == NULL || size > PONY_CURL_DEFAULT_MAX_REQUEST ||
+      size > (unsigned long)LONG_MAX || (size > 0 && body == NULL)) return 1;
+  if (size > 0) {
+    copy = (unsigned char *)malloc((size_t)size);
+    if (copy == NULL) return 1;
+    memcpy(copy, body, (size_t)size);
+  }
+  free(request->request_body);
+  request->request_body = copy;
+  request->request_body_size = (size_t)size;
+  if (curl_easy_setopt(request->easy, CURLOPT_POSTFIELDS, request->request_body) != CURLE_OK)
+    return 1;
+  return (int)curl_easy_setopt(request->easy, CURLOPT_POSTFIELDSIZE, (long)size);
 }
 
 int pony_curl_set_timeout_ms(PonyCurlRequest *request, unsigned long timeout_ms) {

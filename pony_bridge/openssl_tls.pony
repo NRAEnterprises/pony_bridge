@@ -56,14 +56,14 @@ primitive _TlsErrorFactory
 class OpenSSLContext
   let _state: _OpenSSLContextState
 
-  new create() ? =>
+  new create(use_default_trust: Bool = true) ? =>
     let method = LibOpenssl.tLS_client_method()
     if method.is_null() then error end
     let ctx = LibOpenssl.sSL_CTX_new(method)
     if ctx.is_null() then error end
 
     _state = _OpenSSLContextState(ctx)
-    if LibOpenssl.sSL_CTX_set_default_verify_paths(ctx) != 1 then
+    if use_default_trust and (LibOpenssl.sSL_CTX_set_default_verify_paths(ctx) != 1) then
       _state.close()
       error
     end
@@ -131,6 +131,16 @@ class OpenSSLConnection
       error
     end
 
+    // Hostname verification and SNI are separate OpenSSL operations. Send the
+    // hostname in the ClientHello before SSL_connect starts the handshake.
+    if LibOpenssl.sSL_ctrl(_ssl, OpenSSLControl.set_tlsext_host_name(), 0,
+      hostname.cstring()) != 1 then
+      LibOpenssl.sSL_free(_ssl)
+      _ssl = Pointer[SslSt]
+      context._release()
+      error
+    end
+
   fun ref connect(): (TlsReady | TlsWantRead | TlsWantWrite | TlsError) =>
     if _closed or _ssl.is_null() then
       return TlsError("SSL_connect", -1, "connection is closed")
@@ -166,7 +176,7 @@ class OpenSSLConnection
     end
 
   fun box verify_result(): I64 =>
-    if _closed or _ssl.is_null() then -1
+    if _closed or _ssl.is_null() or not _handshaken then -1
     else LibOpenssl.sSL_get_verify_result(_ssl)
     end
 
@@ -177,8 +187,9 @@ class OpenSSLConnection
     if data.size() > I32.max_value().usize() then
       return TlsIoError("SSL_write", -1, "payload exceeds OpenSSL I32 limit")
     end
+    if data.size() == 0 then return 0 end
     let rc = LibOpenssl.sSL_write(_ssl, data.cpointer(), data.size().i32())
-    if rc >= 0 then
+    if rc > 0 then
       rc.usize()
     else
       _io_error("SSL_write", rc)
@@ -230,4 +241,8 @@ class OpenSSLConnection
   fun box is_closed(): Bool => _closed or _ssl.is_null()
 
   fun _final() =>
-    if not _ssl.is_null() then LibOpenssl.sSL_free(_ssl) end
+    if not _ssl.is_null() then
+      LibOpenssl.sSL_free(_ssl)
+      _ssl = Pointer[SslSt]
+      _context._release()
+    end

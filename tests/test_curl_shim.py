@@ -24,6 +24,7 @@ def test_public_header_exposes_only_fixed_signature_operations():
     assert "pony_curl_copy_response" in header
     assert "pony_curl_copy_error" in header
     assert "pony_curl_set_insecure_tls" in header
+    assert "pony_curl_set_request_body" in header
 
 
 def test_shim_enforces_bounded_output_and_safe_tls_defaults():
@@ -34,6 +35,13 @@ def test_shim_enforces_bounded_output_and_safe_tls_defaults():
     assert "buffer->truncated = 1" in source
     assert "CURLOPT_SSL_VERIFYPEER, 1L" in source
     assert "CURLOPT_SSL_VERIFYHOST, 2L" in source
+    assert "CURLOPT_NOSIGNAL" in source
+    assert "CURLOPT_PROTOCOLS_STR" in source
+    assert "CURLOPT_REDIR_PROTOCOLS_STR" in source
+    assert '"http,https"' in source
+    assert "pony_curl_valid_method" in source
+    assert "PONY_CURL_DEFAULT_MAX_REQUEST" in source
+    assert "CURLOPT_POSTFIELDSIZE" in source
     assert "CURLOPT_SSL_VERIFYPEER,\n                       request->insecure_tls ? 0L : 1L" in source
     assert "timeout_ms > (unsigned long)LONG_MAX" in source
     assert "bytes_per_second > (unsigned long)LONG_MAX" in source
@@ -50,6 +58,12 @@ def test_shim_source_has_no_public_variadic_declaration():
     # Variadic libcurl calls are permitted only inside this implementation;
     # none can cross the header boundary checked above.
     assert source.count("curl_easy_setopt(") >= 1
+
+
+def test_global_init_is_serialized_and_idempotent():
+    source = SOURCE.read_text()
+    assert "atomic_compare_exchange_strong" in source
+    assert "atomic_store(&pony_curl_global_state" in source
 
 
 def test_perform_invokes_error_redaction_after_the_transfer():

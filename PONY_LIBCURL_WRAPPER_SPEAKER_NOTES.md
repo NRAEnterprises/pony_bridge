@@ -1,8 +1,8 @@
 # Pony LibCurl Wrapper
 ## Speaker Notes and Delivery Script
 
-**Deck:** Pony LibCurl Wrapper Overview  
-**Audience:** Pony bridge maintainers and reviewers  
+**Deck:** Pony LibCurl Wrapper Overview
+**Audience:** Pony bridge maintainers and reviewers
 **Suggested length:** 8–10 minutes
 
 ## Opening
