@@ -39,10 +39,18 @@ class _IntegrationHandler(http.server.BaseHTTPRequestHandler):
 
 @pytest.fixture(scope="module")
 def curl_shim_library(tmp_path_factory):
-    compiler = shutil.which("cc") or shutil.which("gcc") or shutil.which("clang")
+    compiler = shutil.which("cc")
+    if compiler is None:
+        compiler = shutil.which("gcc")
+    if compiler is None:
+        compiler = shutil.which("clang")
     pkg_config = shutil.which("pkg-config")
-    if compiler is None or pkg_config is None:
+    if compiler is None:
         pytest.skip("C compiler and pkg-config are required for live libcurl integration")
+        return None
+    if pkg_config is None:
+        pytest.skip("C compiler and pkg-config are required for live libcurl integration")
+        return None
 
     cflags = subprocess.run(
         [pkg_config, "--cflags", "libcurl"],

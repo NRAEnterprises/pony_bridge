@@ -21,7 +21,7 @@ Acceptance gate: review the pushed branch on PR #1, run the CI matrix with `pony
 
 ## Target 1: add a real ponyc integration gate
 
-Install or provision a pinned Pony compiler in CI and generate clean OpenSSL and libcurl packages in temporary directories. Compile small Pony programs that exercise construction, configuration, cleanup, and typed result matching.
+`tests/test_ponyc_integration.py` now generates clean OpenSSL and libcurl packages in temporary directories, builds the curl shim, and compiles small Pony programs when `ponyc` is available. Provision a pinned Pony compiler in CI to make this conditional gate required rather than skipped.
 
 The gate should record explicit skips when an SDK is absent. A successful Python or C test run must not substitute for a missing Pony compile.
 

@@ -79,9 +79,14 @@ def test_perform_invokes_error_redaction_after_the_transfer():
 
 
 def test_c_shim_compiles_when_libcurl_sdk_is_installed():
-    compiler = shutil.which("cc") or shutil.which("gcc") or shutil.which("clang")
+    compiler = shutil.which("cc")
+    if compiler is None:
+        compiler = shutil.which("gcc")
+    if compiler is None:
+        compiler = shutil.which("clang")
     if compiler is None:
         pytest.skip("no C compiler available for libcurl shim compilation")
+        return
 
     pkg_config = shutil.which("pkg-config")
     cflags: list[str] = []

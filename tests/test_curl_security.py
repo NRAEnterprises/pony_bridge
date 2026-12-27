@@ -36,6 +36,7 @@ def tls_certificate(tmp_path_factory):
     openssl = shutil.which("openssl")
     if openssl is None:
         pytest.skip("openssl is required for local TLS verification tests")
+        return None
 
     directory = tmp_path_factory.mktemp("curl-tls")
     key = directory / "server.key"
@@ -190,10 +191,18 @@ def test_curl_error_redacts_credentials_and_query_tokens(curl_shim_library):
 
 
 def test_redaction_harness_replaces_credentials_and_tokens(tmp_path):
-    compiler = shutil.which("cc") or shutil.which("gcc") or shutil.which("clang")
+    compiler = shutil.which("cc")
+    if compiler is None:
+        compiler = shutil.which("gcc")
+    if compiler is None:
+        compiler = shutil.which("clang")
     pkg_config = shutil.which("pkg-config")
-    if compiler is None or pkg_config is None:
+    if compiler is None:
         pytest.skip("C compiler and pkg-config are required for the redaction harness")
+        return
+    if pkg_config is None:
+        pytest.skip("C compiler and pkg-config are required for the redaction harness")
+        return
 
     cflags = subprocess.run(
         [pkg_config, "--cflags", "libcurl"], text=True, capture_output=True, check=False
@@ -288,6 +297,7 @@ def test_tls_expired_certificate_is_rejected(curl_shim_library, tmp_path):
     openssl = shutil.which("openssl")
     if openssl is None:
         pytest.skip("openssl is required for local TLS verification tests")
+        return
     cert, key = _generate_expired_certificate(openssl, tmp_path)
     library = curl_shim_library
     _configure_library(library)
