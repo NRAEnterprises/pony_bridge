@@ -17,6 +17,7 @@ The current generator is strongest when the target exposes a C ABI. Managed runt
 | Rust | Production | Cargo library + `cbindgen` header | Implemented | Rust crate with C ABI exports and cbindgen |
 | JavaScript | Discovery | Node-API header + linkable `libnode` | Implemented | Node development headers and linkable runtime |
 | TypeScript | Production + discovery | `tsc` output + Node-API boundary | Implemented | TypeScript compiler plus Node development files |
+| OpenSSL / TLS | Discovery + reviewed wrapper | OpenSSL 3.x facade, shared `libssl` + `libcrypto`, typed TLS ownership layer | Implemented on review branch | OpenSSL 3.x development headers and shared libraries |
 
 “Implemented” here means a resolver module and CLI path exist. It does not mean every host has the required external SDK or that every foreign declaration is bindable.
 
@@ -37,8 +38,8 @@ Before broadening language coverage, finish the shared contract:
 
 These give Pony immediate practical reach while reusing the discovery pattern:
 
-1. **OpenSSL / TLS** — cryptographic primitives and certificate operations. Prefer existing Pony SSL packages where they already cover the need; use this module for uncovered OpenSSL APIs only.
-2. **libcurl** — HTTP, proxy, TLS, upload, and protocol support. A thin raw binding is insufficient; pair it with an actor-safe Pony wrapper and cancellation rules.
+1. **libcurl** — HTTP, proxy, TLS, upload, and protocol support. A thin raw binding is insufficient; pair it with an actor-safe Pony wrapper and cancellation rules. See `LIBCURL_BRIDGE_SPEC.md` and `LIBCURL_NEXT_MILESTONE.md`.
+2. **OpenSSL / TLS follow-ons** — selected uncovered cryptographic primitives after the reviewed TLS surface is stable. Prefer existing Pony SSL packages where they already cover the need.
 3. **libuv** — evented I/O and integration with existing native services. Carefully document event-loop ownership because Pony already has its own scheduler.
 4. **MessagePack / Protocol Buffers C runtimes** — efficient cross-language serialization. Prefer a protocol-level package when a pure Pony implementation is adequate.
 5. **Graphics and media** — SDL2, GLFW, Vulkan loader, FFmpeg, or OpenAL, selected by actual Pony project demand rather than as a broad batch.

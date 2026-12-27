@@ -49,7 +49,7 @@ def _run(command: list[str], label: str) -> subprocess.CompletedProcess[str]:
         raise FrontendError(f"could not run {label}: {exc}") from exc
 
 
-def _pkg_config() -> tuple[list[Path], list[str], list[str], str] | None:
+def _pkg_config() -> tuple[list[Path], list[Path], list[str], str] | None:
     executable = shutil.which("pkg-config")
     if not executable:
         return None

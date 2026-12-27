@@ -30,6 +30,7 @@ import shutil
 import subprocess
 from dataclasses import dataclass, field
 from pathlib import Path
+from typing import Callable, cast
 
 __all__ = [
     "FrontendError",
@@ -127,7 +128,7 @@ def list_frontends() -> list[str]:
     return sorted(_KNOWN_FRONTENDS)
 
 
-def get_frontend(name: str):
+def get_frontend(name: str) -> Callable[..., ResolvedTarget]:
     """Load and return the resolve() callable for a named frontend.
 
     Raises FrontendError if the name is unknown or the module cannot be
@@ -149,4 +150,4 @@ def get_frontend(name: str):
         raise FrontendError(
             f"frontend '{name}' does not expose a resolve() function"
         )
-    return resolve
+    return cast(Callable[..., ResolvedTarget], resolve)

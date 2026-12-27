@@ -23,9 +23,18 @@ from __future__ import annotations
 
 from dataclasses import dataclass, field
 from pathlib import Path
-from typing import Optional
+from typing import Any, Optional
 
 from clang import cindex as ci
+
+
+# libclang exposes these enum members at runtime, but the bundled type stubs
+# omit many of them. Keep the compatibility escape hatch limited to the enum
+# classes; the parser's own data and control flow remain typed normally.
+_TypeKind: Any = ci.TypeKind
+_LinkageKind: Any = ci.LinkageKind
+_CursorKind: Any = ci.CursorKind
+_TokenKind: Any = ci.TokenKind
 
 
 __all__ = [
@@ -81,29 +90,29 @@ class ParsedHeader:
 
 # Fixed-width mapping for scalar C types. `long`/`unsigned long` assume LP64.
 _TYPE_MAP: dict[ci.TypeKind, str] = {
-    ci.TypeKind.VOID: "None",
-    ci.TypeKind.BOOL: "Bool",
-    ci.TypeKind.SCHAR: "I8",
-    ci.TypeKind.UCHAR: "U8",
-    ci.TypeKind.CHAR_S: "I8",
-    ci.TypeKind.CHAR_U: "U8",
-    ci.TypeKind.SHORT: "I16",
-    ci.TypeKind.USHORT: "U16",
-    ci.TypeKind.INT: "I32",
-    ci.TypeKind.UINT: "U32",
-    ci.TypeKind.LONG: "I64",
-    ci.TypeKind.ULONG: "U64",
-    ci.TypeKind.LONGLONG: "I64",
-    ci.TypeKind.ULONGLONG: "U64",
-    ci.TypeKind.FLOAT: "F32",
-    ci.TypeKind.DOUBLE: "F64",
+    _TypeKind.VOID: "None",
+    _TypeKind.BOOL: "Bool",
+    _TypeKind.SCHAR: "I8",
+    _TypeKind.UCHAR: "U8",
+    _TypeKind.CHAR_S: "I8",
+    _TypeKind.CHAR_U: "U8",
+    _TypeKind.SHORT: "I16",
+    _TypeKind.USHORT: "U16",
+    _TypeKind.INT: "I32",
+    _TypeKind.UINT: "U32",
+    _TypeKind.LONG: "I64",
+    _TypeKind.ULONG: "U64",
+    _TypeKind.LONGLONG: "I64",
+    _TypeKind.ULONGLONG: "U64",
+    _TypeKind.FLOAT: "F32",
+    _TypeKind.DOUBLE: "F64",
 }
 
 _CHAR_KINDS = (
-    ci.TypeKind.SCHAR,
-    ci.TypeKind.UCHAR,
-    ci.TypeKind.CHAR_S,
-    ci.TypeKind.CHAR_U,
+    _TypeKind.SCHAR,
+    _TypeKind.UCHAR,
+    _TypeKind.CHAR_S,
+    _TypeKind.CHAR_U,
 )
 
 
@@ -136,30 +145,30 @@ def _map_type(t: ci.Type) -> str:
     if mapped is not None:
         return mapped
 
-    if kind == ci.TypeKind.POINTER:
+    if kind == _TypeKind.POINTER:
         pointee = canonical.get_pointee().get_canonical()
         pkind = pointee.kind
-        if pkind == ci.TypeKind.VOID:
+        if pkind == _TypeKind.VOID:
             return "Pointer[None] tag"
         if pkind in _CHAR_KINDS:
             return "Pointer[U8] tag"
-        if pkind == ci.TypeKind.RECORD:
+        if pkind == _TypeKind.RECORD:
             name = pointee.get_declaration().spelling
             if name:
                 return f"Pointer[{_pony_struct_name(name)}] tag"
             raise ParseError(f"anonymous struct pointer: {canonical.spelling}")
         raise ParseError(f"unsupported pointer target: {pointee.spelling}")
 
-    if kind == ci.TypeKind.RECORD:
+    if kind == _TypeKind.RECORD:
         raise ParseError(f"by-value struct not supported in v1: {canonical.spelling}")
 
-    if kind in (ci.TypeKind.FUNCTIONPROTO, ci.TypeKind.FUNCTIONNOPROTO):
+    if kind in (_TypeKind.FUNCTIONPROTO, _TypeKind.FUNCTIONNOPROTO):
         raise ParseError("function pointer not supported in v1")
 
-    if kind == ci.TypeKind.LONGDOUBLE:
+    if kind == _TypeKind.LONGDOUBLE:
         raise ParseError("long double not supported")
 
-    if kind == ci.TypeKind.ENUM:
+    if kind == _TypeKind.ENUM:
         raise ParseError(f"enum type {canonical.spelling} not supported as function type in v1")
 
     raise ParseError(f"unmapped type kind {kind.name} ({canonical.spelling})")
@@ -176,8 +185,8 @@ def _handle_function(cursor: ci.Cursor, result: ParsedHeader, seen: set[str]) ->
         return
 
     if cursor.linkage not in (
-        ci.LinkageKind.EXTERNAL,
-        ci.LinkageKind.UNIQUE_EXTERNAL,
+        _LinkageKind.EXTERNAL,
+        _LinkageKind.UNIQUE_EXTERNAL,
     ):
         result.skipped.append((name, f"linkage {cursor.linkage.name} is not external"))
         return
@@ -225,7 +234,7 @@ def _handle_enum(cursor: ci.Cursor, result: ParsedHeader, seen: set[str]) -> Non
         return
     values: list[tuple[str, int]] = []
     for child in cursor.get_children():
-        if child.kind == ci.CursorKind.ENUM_CONSTANT_DECL:
+        if child.kind == _CursorKind.ENUM_CONSTANT_DECL:
             values.append((child.spelling, child.enum_value))
     if values:
         result.enums.append(BoundEnumType(name=name, values=values))
@@ -241,7 +250,7 @@ def _handle_macro(cursor: ci.Cursor, result: ParsedHeader, seen: set[str]) -> No
         return  # empty macro; skip silently
 
     body_first = tokens[1]
-    if body_first.kind == ci.TokenKind.PUNCTUATION and body_first.spelling == "(":
+    if body_first.kind == _TokenKind.PUNCTUATION and body_first.spelling == "(":
         result.skipped.append((name, "function-like macro not supported"))
         return
 
@@ -260,7 +269,7 @@ def _handle_macro(cursor: ci.Cursor, result: ParsedHeader, seen: set[str]) -> No
         return
 
     # Single string literal (adjacent-literal concatenation refused in v1)
-    if len(tokens) == 2 and tokens[1].kind == ci.TokenKind.LITERAL:
+    if len(tokens) == 2 and tokens[1].kind == _TokenKind.LITERAL:
         spelling = tokens[1].spelling
         if spelling.startswith('"') and spelling.endswith('"'):
             result.constants.append(BoundConstant(name=name, value=spelling, pony_type="String"))
@@ -275,13 +284,13 @@ def _visit(cursor: ci.Cursor, result: ParsedHeader, header_path: Path, seen: set
             continue
 
         kind = child.kind
-        if kind == ci.CursorKind.FUNCTION_DECL:
+        if kind == _CursorKind.FUNCTION_DECL:
             _handle_function(child, result, seen)
-        elif kind == ci.CursorKind.STRUCT_DECL:
+        elif kind == _CursorKind.STRUCT_DECL:
             _handle_struct(child, result, seen)
-        elif kind == ci.CursorKind.ENUM_DECL:
+        elif kind == _CursorKind.ENUM_DECL:
             _handle_enum(child, result, seen)
-        elif kind == ci.CursorKind.MACRO_DEFINITION:
+        elif kind == _CursorKind.MACRO_DEFINITION:
             _handle_macro(child, result, seen)
 
         _visit(child, result, header_path, seen)
